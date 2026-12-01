@@ -110,6 +110,13 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   Pomodoro and the Agent are all there. Not tried on the board yet: Bluetooth, Always On over a long time and Live.
   **Its USB is a CH340 bridge, not the chip's own** — the board appears as `/dev/cu.usbserial-…` on a Mac
   (`/dev/cu.wchusbserial…` with WCH's own driver) and as a COM port on Windows.
+- [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) (**community
+  board** by [khromov](https://github.com/khromov)): the V2 board — a CO5300 panel and a CST820 touch (the original
+  SH8601 / FT3168 one isn't supported). A rectangular 1.8″ AMOLED, 368 × 448, touch, the 2.06's chips (a motion sensor,
+  a clock chip, a speaker) and one microphone. It shows the 2.06's watch screens at its own size; the motion sensor's
+  interrupt reaches only its I/O expander, so raising it is noticed by reading the sensor over I2C, as HaloWatch does.
+  Its Music player also plays MP3 and WAV files from the microSD card's `/music` folder (FAT32). **Early support:** a
+  real battery, charging and sleep haven't been tried yet. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
@@ -122,7 +129,7 @@ don't have that board ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ![The 4″ square board in PopkaStudio](docs/screenshots/lcd4b.png)
 
-![The seven boards in PopkaStudio's start window, the GUITION panel picked](docs/screenshots/guition.png)
+![The eight boards in PopkaStudio's start window, the AMOLED 1.8 picked](docs/screenshots/amoled18.png)
 
 ## Install — macOS and Linux
 
@@ -292,6 +299,9 @@ side started from his pull request too. Thank you!
 
 The GUITION ESP32-4848S040 board — its Halo port and its passport — is by **[megane999](https://github.com/megane999)**,
 who tried it on the board. Thank you!
+
+The Waveshare ESP32-S3-Touch-AMOLED-1.8 (V2) board — its Halo port, its passport and the watch screens fitted to its
+smaller display — is by **[khromov](https://github.com/khromov)**, who tried it on the board. Thank you!
 
 The Music player's tracks from the microSD card on the AMOLED-1.75 are by **[YKatrechko](https://github.com/YKatrechko)**,
 whose pull request also tried the screen, touch, sound, Recorder and Bluetooth on a 1.75 without the “C”. The
