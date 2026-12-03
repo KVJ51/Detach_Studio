@@ -1633,16 +1633,18 @@ function layerProps(stage, l) {
       color('Icons & text', () => l.color2, upd('color2'), 'color2'),
       color('Accent', () => l.color3, upd('color3'), 'color3')), text('Digits'));
   } else if (l.type === 'btn') {
-    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Button'),
+    const lk = l.look || 'filled';
+    const isIcon = lk === 'icon' || lk === 'badge';
+    groups.push(h('div', { class: 'group' }, h('h3', {}, isIcon ? 'Icon' : 'Button'),
       choice('Action', l.what, BTN_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),
-      segmented('Style', () => l.look, BTN_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
-      words('Label', 'text'),
+      choice('Style', lk, BTN_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
+      !isIcon ? words('Label', 'text') : null,
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
-      scale('Size'),
-      slider('Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: 466, unit: 'px', key: 'span' }),
-      color('Fill', () => l.color, upd('color'), 'color'),
-      color('Label & icon', () => l.color2, upd('color2'), 'color2'),
-      l.look === 'tonal' ? color('Outline', () => l.color3, upd('color3'), 'color3') : null), text('Text'));
+      scale(isIcon ? 'Scale' : 'Size'),
+      !isIcon ? slider('Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: 466, unit: 'px', key: 'span' }) : null,
+      lk !== 'icon' ? color(lk === 'badge' ? 'Tile fill' : 'Fill', () => l.color, upd('color'), 'color') : null,
+      color(isIcon ? 'Icon color' : 'Label & icon', () => l.color2, upd('color2'), 'color2'),
+      lk === 'tonal' ? color('Outline', () => l.color3, upd('color3'), 'color3') : null), text(isIcon ? 'Icon size' : 'Text'));
   } else if (l.type === 'gauge') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Arc gauge'),
       choice('Metric', l.what, GAUGE_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),

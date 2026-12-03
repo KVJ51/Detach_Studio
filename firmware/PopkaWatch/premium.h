@@ -262,39 +262,60 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
     if (L.font) pmx_text(P->it[n++], *L.font, P->t0, P->m0, 2, x1 - bw - 6 * k, by, k, L.color2, a, on, v);
   } else if (L.kind == FL_BTN) {
     const float p = halo_clamp01(P->press.s.x), k = L.k, pr_sc = 1.0f - 0.06f * p, sc = pr_sc * k;
-    const char *label = (L.text && *L.text) ? L.text : "Action";
+    const int style = constrain((int)lroundf(L.p3), 0, 3);  // 0 filled, 1 tonal, 2 bare icon, 3 icon tile
     const char *icon = (L.icon && *L.icon) ? L.icon : nullptr;
-    if (!P->mids_ok) {
-      P->mids_ok = true;
-      P->m0 = L.font ? halo_text_mid(*L.font, label) : 0;
-      P->m1 = L.font2 && icon ? halo_text_mid(*L.font2, icon) : 0;
-    }
-    const float tw = L.font ? halo_text_width(*L.font, label, L.spacing) : 48.0f;
-    const float iw = (L.font2 && icon) ? (halo_text_width(*L.font2, icon) + 8.0f) : 0;
-    const float h = fmaxf(34.0f, L.font ? L.font->line * 1.95f : 38.0f) * k;
-    const float auto_w = fmaxf(92.0f, tw + iw + 32.0f) * k;
-    const float w = L.p >= 20 ? fminf(HALO_W - 8.0f, L.p) : fminf(HALO_W - 12.0f, auto_w);
-    const float r_full = h / 2, r_down = h * 0.26f, rad = r_full + (r_down - r_full) * p;
-    P->x = bx, P->y = by, P->w = w, P->h = h;
-    const bool tonal = L.p3 >= 0.5f;
-    if (tonal) {
-      HaloItem &rim = P->it[n++];
-      rim.kind = HI_RRECT, rim.x = bx, rim.y = by, rim.w = w * pr_sc + 3, rim.h = h * pr_sc + 3, rim.r = rad + 1.5f;
-      rim.scale = 1, rim.color = L.color3, rim.alpha = a * 0.85f, rim.on_black = true, rim.on = nullptr;
-      halo_view_commit(rim, v);
-    }
-    HaloItem &bg = P->it[n++];
-    bg.kind = HI_RRECT, bg.x = bx, bg.y = by, bg.w = w * pr_sc, bg.h = h * pr_sc, bg.r = rad;
-    bg.scale = 1, bg.color = tonal ? pmx_mix(0x101216, L.color, 0.28f) : L.color, bg.alpha = a, bg.on_black = !tonal, bg.on = nullptr;
-    halo_view_commit(bg, v);
-    const float content_w = iw + tw;
-    const float cx0 = bx - (content_w * sc) / 2;
-    if (L.font2 && icon) {
-      const float icw = halo_text_width(*L.font2, icon) * sc;
-      pmx_text(P->it[n++], *L.font2, icon, P->m1, 1, cx0 + icw / 2, by, sc, L.color2, a, &bg, v);
-      if (L.font) pmx_text(P->it[n++], *L.font, label, P->m0, 0, cx0 + iw * sc, by, sc, L.color2, a, &bg, v);
-    } else if (L.font) {
-      pmx_text(P->it[n++], *L.font, label, P->m0, 1, bx, by, sc, L.color2, a, &bg, v);
+    if (style >= 2 && icon) {
+      const float icw0 = L.font2 ? halo_text_width(*L.font2, icon) : 20.0f;
+      const float ich0 = L.font2 ? (float)L.font2->line : 22.0f;
+      const float side = fmaxf(28.0f, fmaxf(icw0, ich0) + (style == 3 ? 16.0f : 8.0f)) * k;
+      P->x = bx, P->y = by, P->w = side, P->h = side;
+      if (!P->mids_ok) {
+        P->mids_ok = true;
+        P->m1 = L.font2 ? halo_text_mid(*L.font2, icon) : 0;
+      }
+      const HaloItem *on = nullptr;
+      if (style == 3) {
+        HaloItem &bg = P->it[n++];
+        bg.kind = HI_RRECT, bg.x = bx, bg.y = by, bg.w = side * pr_sc, bg.h = side * pr_sc, bg.r = side * 0.26f * pr_sc;
+        bg.scale = 1, bg.color = L.color, bg.alpha = a, bg.on_black = true, bg.on = nullptr;
+        halo_view_commit(bg, v);
+        on = &bg;
+      }
+      if (L.font2) pmx_text(P->it[n++], *L.font2, icon, P->m1, 1, bx, by, sc, L.color2, a, on, v);
+    } else {
+      const char *label = (L.text && *L.text) ? L.text : "Action";
+      if (!P->mids_ok) {
+        P->mids_ok = true;
+        P->m0 = L.font ? halo_text_mid(*L.font, label) : 0;
+        P->m1 = L.font2 && icon ? halo_text_mid(*L.font2, icon) : 0;
+      }
+      const float tw = L.font ? halo_text_width(*L.font, label, L.spacing) : 48.0f;
+      const float iw = (L.font2 && icon) ? (halo_text_width(*L.font2, icon) + 8.0f) : 0;
+      const float h = fmaxf(34.0f, L.font ? L.font->line * 1.95f : 38.0f) * k;
+      const float auto_w = fmaxf(92.0f, tw + iw + 32.0f) * k;
+      const float w = L.p >= 20 ? fminf(HALO_W - 8.0f, L.p) : fminf(HALO_W - 12.0f, auto_w);
+      const float r_full = h / 2, r_down = h * 0.26f, rad = r_full + (r_down - r_full) * p;
+      P->x = bx, P->y = by, P->w = w, P->h = h;
+      const bool tonal = style == 1;
+      if (tonal) {
+        HaloItem &rim = P->it[n++];
+        rim.kind = HI_RRECT, rim.x = bx, rim.y = by, rim.w = w * pr_sc + 3, rim.h = h * pr_sc + 3, rim.r = rad + 1.5f;
+        rim.scale = 1, rim.color = L.color3, rim.alpha = a * 0.85f, rim.on_black = true, rim.on = nullptr;
+        halo_view_commit(rim, v);
+      }
+      HaloItem &bg = P->it[n++];
+      bg.kind = HI_RRECT, bg.x = bx, bg.y = by, bg.w = w * pr_sc, bg.h = h * pr_sc, bg.r = rad;
+      bg.scale = 1, bg.color = tonal ? pmx_mix(0x101216, L.color, 0.28f) : L.color, bg.alpha = a, bg.on_black = !tonal, bg.on = nullptr;
+      halo_view_commit(bg, v);
+      const float content_w = iw + tw;
+      const float cx0 = bx - (content_w * sc) / 2;
+      if (L.font2 && icon) {
+        const float icw = halo_text_width(*L.font2, icon) * sc;
+        pmx_text(P->it[n++], *L.font2, icon, P->m1, 1, cx0 + icw / 2, by, sc, L.color2, a, &bg, v);
+        if (L.font) pmx_text(P->it[n++], *L.font, label, P->m0, 0, cx0 + iw * sc, by, sc, L.color2, a, &bg, v);
+      } else if (L.font) {
+        pmx_text(P->it[n++], *L.font, label, P->m0, 1, bx, by, sc, L.color2, a, &bg, v);
+      }
     }
   } else if (L.kind == FL_GAUGE) {
     const int what = constrain((int)lroundf(L.p2), 0, PMX_G_TEMP);

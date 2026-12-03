@@ -163,7 +163,7 @@ export const SHAPE_LOOKS = [['rect', 'Rectangle'], ['pill', 'Pill'], ['circle', 
 export const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
 export const STATUS_LOOKS = [['pill', 'Pill'], ['bare', 'Bare']];
 export const BTN_WHATS = [['link', 'Open screen'], ['chime', 'Buzzer chime'], ['aod', 'Toggle AOD'], ['lock', 'Lock screen'], ['sleep', 'Sleep screen']];
-export const BTN_LOOKS = [['filled', 'Filled'], ['tonal', 'Tonal outline']];
+export const BTN_LOOKS = [['filled', 'Filled'], ['tonal', 'Tonal outline'], ['icon', 'Bare icon'], ['badge', 'Icon tile']];
 export const GAUGE_WHATS = [['bat', 'Battery %'], ['steps', 'Steps'], ['cpu', 'CPU load %'], ['mem', 'RAM used %'], ['temp', 'Chip temp']];
 export const CUSTOM_FACES = {
   cyberorb: [

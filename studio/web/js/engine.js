@@ -67,7 +67,7 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   text: (l) => (l.pill ? 1 : 0),
   shape: (l) => Math.max(0, ['rect', 'pill', 'circle', 'ring', 'line', 'star', 'path'].indexOf(l.look || 'rect')) + (l.pill ? 16 : 0) };
 const P3 = { curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
-  btn: (l) => (l.look === 'tonal' ? 1 : 0),
+  btn: (l) => Math.max(0, ['filled', 'tonal', 'icon', 'badge'].indexOf(l.look || 'filled')),
   text: (l) => Math.max(0, ['left', 'center', 'right'].indexOf(l.format || 'center')),
   shape: (l) => l.span2 ?? 56,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)

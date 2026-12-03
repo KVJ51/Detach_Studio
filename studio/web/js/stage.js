@@ -1162,6 +1162,14 @@ export class Stage {
 
   addIcon(key, s, x, y) {
     if (!ICONS[key] || !s) return;
+    if (x !== undefined && y !== undefined) {
+      const hit = this.hitLayer(s, x, y, state.page || 0);
+      if (hit && 'icon' in hit) {
+        change(() => { hit.icon = key; }, { structure: true });
+        select({ type: 'layer', id: hit.id });
+        return hit;
+      }
+    }
     const label = key[0].toUpperCase() + key.slice(1);
     if (isGallery(s)) {
       const l = newLayer('card', { icon: key, text: label, subtitle: 'Tap to open' }, s);
@@ -1171,8 +1179,8 @@ export class Stage {
       return l;
     }
     return this.add('btn', s, x, y, {
-      name: label + ' button', icon: key, text: label, look: 'tonal', what: 'link',
-      size: 13, color: '#1B2230', color2: '#A8C7FA', color3: '#4C8DFF',
+      name: label + ' icon', icon: key, text: '', look: 'icon', what: 'link',
+      size: 24, color: '#262930', color2: '#FFF8EE', color3: '#4C8DFF',
     });
   }
 

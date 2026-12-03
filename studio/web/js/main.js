@@ -160,6 +160,7 @@ document.addEventListener('keydown', (e) => {
     const toolMap = { v: ['select'], h: ['hand'], k: ['scale'], r: ['shape', { shapeSub: 'rect' }], o: ['shape', { shapeSub: 'circle' }], l: ['shape', { shapeSub: 'line' }], p: ['pen'], t: ['text'], c: ['comment'] };
     const k = e.key.toLowerCase();
     if (toolMap[k]) return stage.setTool(...toolMap[k]);
+    if (k === 'i') return e.preventDefault(), window.popka.dock?.toggleIcons();
     if (k === 'e') return e.preventDefault(), window.popka.dock?.toggleAll();
     if (k === 'g') { stage.showGrid = !stage.showGrid; stage.toolHook?.(); return void stage.rev++; }
     if (k === 'f') { const s = addScreen(stage); select({ type: 'screen', id: s.id }); return stage.focus(s); }

@@ -29,6 +29,7 @@ const DOCK_ICONS = {
   pen: '<svg viewBox="0 0 20 20"><path d="M11.8 4.2l4 4-6.8 6.8-4.8 1 1-4.8 6.6-7z"/><path d="M4.2 16l3.3-3.3"/><circle cx="9.8" cy="10.2" r="1"/></svg>',
   pencil: '<svg viewBox="0 0 20 20"><path d="M13.5 3.5l3 3-9.2 9.2-3.8.8.8-3.8 9.2-9.2z"/><path d="M11.6 5.4l3 3"/></svg>',
   text: '<svg viewBox="0 0 20 20"><path d="M4.5 5.2V4h11v1.2M10 4v12M7.6 16h4.8"/></svg>',
+  icons: '<svg viewBox="0 0 20 20"><circle cx="6.2" cy="6.2" r="2.3"/><rect x="11.5" y="4" width="4.5" height="4.5" rx="1.2"/><path d="M6.2 11.4l2.2 4.4H4l2.2-4.4zM13.8 11.3l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.5.8.3-1.7-1.2-1.2 1.7-.2z"/></svg>',
   comp: '<svg viewBox="0 0 20 20"><path d="M7.5 4.2C6 4.2 5.6 5 5.6 6.4v1.7c0 1-.6 1.5-1.4 1.9.8.4 1.4.9 1.4 1.9v1.7c0 1.4.4 2.2 1.9 2.2M12.5 4.2c1.5 0 1.9.8 1.9 2.2v1.7c0 1 .6 1.5 1.4 1.9-.8.4-1.4.9-1.4 1.9v1.7c0 1.4-.4 2.2-1.9 2.2"/></svg>',
   comment: '<svg viewBox="0 0 20 20"><path d="M4.5 10.2a5.5 5.5 0 0 1 5.5-5.7h.5a5.5 5.5 0 0 1 0 11H4.5l-.1-5.3z"/></svg>',
   spark: '<svg viewBox="0 0 20 20"><path d="M7.5 3.5l1.1 3.1 3.1 1.1-3.1 1.1L7.5 12l-1.1-3.2L3.3 7.7l3.1-1.1L7.5 3.5zM13.8 10.6l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6.6-1.7zM14.2 4.4l.4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4.4-1z"/></svg>',
@@ -338,6 +339,47 @@ export function initDock(stage) {
     }
   }, { shadedDrop: true, drag: () => ({ mode: 'kind', key: 'text', patch: { look: stage.textFont } }) });
 
+  const gIcon = mkGrp('icons', DOCK_ICONS.icons, 'Watch Icons (I) — drag any icon onto screen or layer', () => openDropdown('icons', gIcon, renderIconsMenu, { cls: 'icons-tray', center: false }),
+    (p) => renderIconsMenu(p), { keepMenu: true, dropOpts: { cls: 'icons-tray', center: false } });
+
+  function renderIconsMenu(p) {
+    const entries = Object.entries(FA_ICONS);
+    const head = document.createElement('div');
+    head.className = 'dk-tray-hd';
+    head.innerHTML = `<div class="dk-tray-top"><span class="dk-tray-title">Icons <b id="dk-ic-n">${entries.length}</b></span><span class="dk-tray-tip">Drag &amp; drop or click</span></div>`;
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'dk-search';
+    search.placeholder = 'Filter icons (battery, wifi, heart…)';
+    search.addEventListener('keydown', (e) => e.stopPropagation());
+    head.appendChild(search);
+    const grid = document.createElement('div');
+    grid.className = 'dk-fa-grid';
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const list = entries.filter(([k]) => !q || k.includes(q));
+      head.querySelector('#dk-ic-n').textContent = String(list.length);
+      grid.innerHTML = '';
+      if (!list.length) {
+        grid.innerHTML = '<div class="dk-empty">No matching icons</div>';
+        return;
+      }
+      for (const [k, code] of list) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dk-fa-btn';
+        b.title = `${k[0].toUpperCase() + k.slice(1)} — drag onto watch screen or card, or click to add`;
+        b.textContent = String.fromCodePoint(code);
+        b.onclick = () => handleDockItem({ mode: 'icon', key: k });
+        attachDrag(b, { mode: 'icon', key: k }, true);
+        grid.appendChild(b);
+      }
+    };
+    search.addEventListener('input', draw);
+    p.append(head, grid);
+    draw();
+  }
+
   const gComp = mkGrp('comp', DOCK_ICONS.comp, 'All Elements & Icons (E) — drag & drop onto screen', () => openDropdown('comp', gComp, renderCompMenu, { cls: 'all-tray', center: true }),
     (p) => renderCompMenu(p), { keepMenu: true, dropOpts: { cls: 'all-tray', center: true } });
 
@@ -488,7 +530,7 @@ export function initDock(stage) {
   });
   modes.append(mDraw, mDesign, mMeasure, mCode);
 
-  dock.append(gPtr, gFrame, gShape, gPen, gText, gComp, gComment, gSpark, divider, modes);
+  dock.append(gPtr, gFrame, gShape, gPen, gText, gIcon, gComp, gComment, gSpark, divider, modes);
 
   function syncDock() {
     const setOn = (grpId, on) => dock.querySelector(`[data-grp="${grpId}"]`)?.classList.toggle('on', !!on);
@@ -501,6 +543,7 @@ export function initDock(stage) {
     gPen.querySelector('.dk-btn').innerHTML = stage.tool === 'pencil' ? DOCK_ICONS.pencil : DOCK_ICONS.pen;
     setOn('pen', stage.tool === 'pen' || stage.tool === 'pencil');
     setOn('text', stage.tool === 'text');
+    setOn('icons', openMenu === 'icons');
     setOn('comp', openMenu === 'comp');
     setOn('comment', stage.tool === 'comment');
 
@@ -573,6 +616,7 @@ export function initDock(stage) {
   return {
     sync: syncDock,
     closeMenu,
+    toggleIcons: () => openDropdown('icons', gIcon, renderIconsMenu, { cls: 'icons-tray', center: false }),
     toggleAll: () => openDropdown('comp', gComp, renderCompMenu, { cls: 'all-tray', center: true }),
     isOpen: () => !!openMenu,
   };
