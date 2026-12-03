@@ -1290,21 +1290,28 @@ function gone() {
 }
 
 function fixDuplicateIds(p) {
+  const all = new Set();
+  for (const s of p.screens) {
+    if (s.id) all.add(s.id);
+    for (const l of s.layers) if (l.id) all.add(l.id);
+  }
   const seen = new Set();
   let n = 0;
   for (const s of p.screens) {
     if (!s.id || seen.has(s.id)) {
       let k = 1;
-      while (seen.has((s.id || 'screen') + '_' + k)) k++;
+      while (all.has((s.id || 'screen') + '_' + k) || seen.has((s.id || 'screen') + '_' + k)) k++;
       s.id = (s.id || 'screen') + '_' + k;
+      all.add(s.id);
       n++;
     }
     seen.add(s.id);
     for (const l of s.layers) {
       if (!l.id || seen.has(l.id)) {
         let k = 1;
-        while (seen.has(l.type + k)) k++;
+        while (all.has(l.type + k) || seen.has(l.type + k)) k++;
         l.id = l.type + k;
+        all.add(l.id);
         n++;
       }
       seen.add(l.id);
