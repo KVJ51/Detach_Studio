@@ -23,7 +23,7 @@
 // the anchor to the screen's center lines and to HaloWatch's place.
 import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
-  activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
+  activeScreen, mainScreen, mainUpScreen, mainLeftScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
   FACE_PRESETS, ICONS, copyLayer, pasteLayer, hasClipboard, sync as saved,
 } from './state.js';
@@ -691,9 +691,9 @@ export class Stage {
       }
       arcs.push(this.arc('link', k.layer.id, start, ring(tc, start.p)));
     }
-    const m = mainScreen(), f = screens()[0];
-    if (m) {  // the face and the gallery: a swipe up, a swipe down from the top edge back (or the project's swipes sideways)
-      const fc = [f.x + CX, f.y + CY], mc = [m.x + CX, m.y + CY];
+    const f = screens()[0], fc = [f.x + CX, f.y + CY];
+    for (const m of [...new Set([mainUpScreen(), mainLeftScreen()].filter(Boolean))]) {
+      const mc = [m.x + CX, m.y + CY];
       arcs.push(this.arc('main', m.id, ring(fc, mc), ring(mc, fc)));
     }
     return arcs;
@@ -880,7 +880,7 @@ export class Stage {
     const L = this.live, way = wayTo(s);
     if (L.openScreen() !== -1) L.command('back'), L.command('face'), L.skip(1500);
     for (const step of way || []) {
-      if (step.main) L.command('face off');
+      if (step.main) L.command(step.main === 'left' ? 'face left' : 'face off');
       else L.tap(screens().indexOf(step.from), step.from.layers.indexOf(step.layer));
       L.skip(1500);
     }

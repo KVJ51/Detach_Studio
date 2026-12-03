@@ -401,12 +401,19 @@ EMSCRIPTEN_KEEPALIVE void studio_tap(int s, int i) {
   halo_nav_face_open(OVER, L.fx, x, y, w, h);
 }
 
-// The gallery: screen s is opened by a swipe up on the face (-1 — none). Changed — the board goes to the face
+// The gallery / secondary swipe screens: up and left from the watch face (-1 — none). Changed — returns to the face
 EMSCRIPTEN_KEEPALIVE void studio_main(int s) {
   if (s <= 0 || s >= face_scr_n) s = -1;
-  if (s == nav_scr[0]) return;
-  halo_nav_begin(HaloScreen{});  // the old one hidden, the face on screen
-  nav_scr[0] = s;
+  if (s == nav_main_up) return;
+  halo_nav_begin(HaloScreen{});
+  nav_main_up = s;
+  gallery_begin();
+}
+EMSCRIPTEN_KEEPALIVE void studio_main_left(int s) {
+  if (s <= 0 || s >= face_scr_n) s = -1;
+  if (s == nav_main_left) return;
+  halo_nav_begin_left(HaloScreen{});
+  nav_main_left = s;
   gallery_begin();
 }
 

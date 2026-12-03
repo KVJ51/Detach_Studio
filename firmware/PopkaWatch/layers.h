@@ -6,6 +6,7 @@
 
 #define SCREEN_N 1
 #define MAIN_SCREEN -1 // the gallery: a swipe up on the face (-1 — none)
+#define MAIN_LEFT_SCREEN -1 // screen opened by a swipe left on the face (-1 — none)
 // The Functions (power.h): Always On when idle, after idle s, the panel in it (of 255); BOOT and PWR: 0 — nothing,
 // 1 — the screen off, 2 — lock (Always On, the touch off; a long press of that button unlocks), 3 — Always On
 #define FN_AOD 0

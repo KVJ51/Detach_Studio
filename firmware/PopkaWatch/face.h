@@ -301,9 +301,13 @@ static FaceRun *face_alloc(int n) {
 #define HAS_SHADE 0
 #endif
 
+#ifndef MAIN_LEFT_SCREEN
+#define MAIN_LEFT_SCREEN -1
+#endif
 static FaceScreen *face_scr = screens;  // (the editor's page swaps in its own: engine/studio_api.h)
 static int face_scr_n = SCREEN_N;
 static int face_over = -1;  // the screen open over the face now
+static int nav_main_up = MAIN_SCREEN, nav_main_left = MAIN_LEFT_SCREEN;
 #define NAV_LEVELS 5        // the gallery and up to 4 screens over it (lib/Halo: NAV_MAX)
 static int nav_scr[NAV_LEVELS] = {MAIN_SCREEN, -1, -1, -1, -1};  // the screen on each level (0 — the gallery); -1 — a stub
 
@@ -1137,9 +1141,21 @@ static HaloScreen level(int d, uint8_t home) {
   return s;
 }
 
-// The gallery — lib/Halo's main screen (none — the face is alone: a swipe up on it leads nowhere)
+static void lv_up_enter() { nav_scr[0] = nav_main_up; level_enter(0); }
+static void lv_up_update(float dt) { nav_scr[0] = nav_main_up; level_update(0, dt); }
+static void lv_up_layout(const HaloView &v) { nav_scr[0] = nav_main_up; level_layout(0, v); }
+static void lv_up_draw() { nav_scr[0] = nav_main_up; level_draw(0); }
+static void lv_left_enter() { nav_scr[0] = nav_main_left; level_enter(0); }
+static void lv_left_update(float dt) { nav_scr[0] = nav_main_left; level_update(0, dt); }
+static void lv_left_layout(const HaloView &v) { nav_scr[0] = nav_main_left; level_layout(0, v); }
+static void lv_left_draw() { nav_scr[0] = nav_main_left; level_draw(0); }
+
+// The gallery / secondary swipe screens (none — the swipe direction on the watch face leads nowhere)
 static void gallery_begin() {
-  if (nav_scr[0] > 0 && nav_scr[0] < face_scr_n) halo_nav_begin(level(0, 0));  // to the face — down from the top edge
+  const HaloScreen up = nav_main_up > 0 && nav_main_up < face_scr_n ? HaloScreen{lv_up_enter, lv_up_update, lv_up_layout, lv_up_draw, false, 0} : HaloScreen{};
+  const HaloScreen left = nav_main_left > 0 && nav_main_left < face_scr_n ? HaloScreen{lv_left_enter, lv_left_update, lv_left_layout, lv_left_draw, false, HALO_HOME_DOWN} : HaloScreen{};
+  halo_nav_begin(up);
+  halo_nav_begin_left(left);
 }
 
 // A tap on a card or on the button (gal_update, the frame before): open its screen over the one it is on — as HaloWatch

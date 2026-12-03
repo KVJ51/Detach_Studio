@@ -5,7 +5,7 @@
 import { BOARD, ROUND, WATCH, TW, TH, CX, CY, allowed, lacks } from './screen.js';
 import {
   state, screens, home, screenById, activeScreen, layers, selected, select, change, KINDS, layerById, screenOf,
-  linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
+  linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, mainUpScreen, mainLeftScreen, mainScreens, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
   setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
@@ -1060,19 +1060,25 @@ export function renderScreens(stage) {
     // folded: lit when the active screen is in it (its pages, or a screen under the gallery)
     let inside = cur && pages && !open;
     for (let j = i + 1; !open && n.kids && j < list.length && list[j].depth > n.depth; j++) inside ||= list[j].s.id === state.screen;
+    const nameSpan = h('span', { class: 'layer-name', ondblclick: (e) => rename(e, s.name, (v) => { s.name = v; }) }, s.name);
+    const renameBtn = h('button', {
+      class: 'icon-btn rename-btn', html: ICON.pen, title: 'Rename screen label',
+      onclick: (e) => { e.stopPropagation(); rename({ currentTarget: nameSpan }, s.name, (v) => { s.name = v; }); },
+    });
+    const delBtn = s === home() ? null : h('button', {
+      class: 'icon-btn', html: ICON.trash,
+      title: n.kids ? `Delete it and the ${under(i)} screens under it` : 'Delete the screen',
+      onclick: (e) => { e.stopPropagation(); removeScreen(s.id); },
+    });
     const row = h('li', { class: 'layer' + ((cur && !(pages && open)) || inside ? ' sel' : ''), style: `padding-left: ${8 + n.depth * 16}px` },
       h('span', { class: 'layer-icon', html: s === home() ? ICON.home : n.kids || isGallery(s) ? ICON.gallery : ICON.screen }),
-      h('span', { class: 'layer-name', ondblclick: (e) => rename(e, s.name, (v) => { s.name = v; }) }, s.name),
+      nameSpan,
       twist ? h('button', {
         class: 'icon-btn twist' + (open ? ' open' : ''), html: ICON.chev,
         title: open ? (n.kids ? 'Fold its screens' : 'Hide its pages') : n.kids ? 'Its screens' : 'Its pages',
         onclick: (e) => { e.stopPropagation(); setOpen(s, !open); renderScreens(stage); },
       }) : h('span', { class: 'tag' }, s === home() || linkedScreens().includes(s) ? '' : 'not linked'),
-      s === home() ? h('span') : h('button', {
-        class: 'icon-btn', html: ICON.trash,
-        title: n.kids ? `Delete it and the ${under(i)} screens under it` : 'Delete the screen',
-        onclick: (e) => { e.stopPropagation(); removeScreen(s.id); },
-      }));
+      h('span', { class: 'layer-acts' }, renameBtn, delBtn));
     // (Map: only picked, as a click on it there — the map stays still; Edit, Try: shown in the screen's place)
     row.addEventListener('click', () => { select({ type: 'screen', id: s.id }); if (state.mode !== 'map') stage.focus(s); });
     rows.push(row);
@@ -1496,7 +1502,7 @@ export function renderProps(stage, force = false) {
   };
   if (s && s.type === 'layer' && layerById(s.id)) return show(layerProps(stage, layerById(s.id)));
   if (s && s.type === 'link' && layerById(s.id)?.tap) return show(linkProps(stage, layerById(s.id)));
-  if (s && s.type === 'main' && mainScreen()) return show(mainProps(stage, mainScreen()));
+  if (s && s.type === 'main' && screenById(s.id)) return show(mainProps(stage, screenById(s.id)));
   if (s && (s.type === 'screen' || s.type === 'back') && screenById(s.id)) return show(screenProps(stage, screenById(s.id)));
   if (s && s.type === 'fn' && FN_ROWS.includes(fnRowOf(s.id))) return show(fnProps(fnRowOf(s.id)), true);  // (Bluetooth: its switch alone)
   show([]);  // nothing selected: the head alone
@@ -1940,39 +1946,69 @@ function linkProps(stage, l) {
   ];
 }
 
-// The gallery: a swipe up on the face opens it
+// Swipe targets from the watch face (Swipe up and/or Swipe left)
 function mainProps(stage, m) {
+  const up = mainUpScreen() === m, left = mainLeftScreen() === m;
+  const dirs = [up ? 'Swipe up' : null, left ? 'Swipe left' : null].filter(Boolean).join(' & ') || 'Swipe';
   return [
-    head(ICON.gallery, `${home().name} → ${m.name}`, swipeLabel(),
-      { title: 'Remove', fn: () => { change((p) => { p.main = null; }, { structure: true }); select(null); } }),
-    h('div', { class: 'group' }, mainChoice(stage), swipeWays(stage)),
+    head(ICON.gallery, `${home().name} → ${m.name}`, dirs,
+      { title: 'Remove swipe link', fn: () => {
+        change((p) => {
+          if (!('mainLeft' in p) && p.swipe === 'side') p.mainLeft = p.main || null, p.main = null, p.swipe = 'up';
+          if (p.main === m.id) p.main = null;
+          if (p.mainLeft === m.id) p.mainLeft = null;
+        }, { structure: true });
+        select(null);
+      } }),
+    h('div', { class: 'group' }, ...mainChoice(stage), swipeWays(stage)),
   ];
 }
 
-const swipeLabel = () => (swipeOf() === 'side' ? 'Swipe left' : 'Swipe up');
-// Which screen a swipe up on the face opens (to the left — with the project's swipes sideways)
+// Independent selectors for Swipe up and Swipe left on the home screen
 function mainChoice(stage) {
-  const m = mainScreen();
-  return choice(swipeLabel(), m ? m.id : '', [['', 'Nothing'], ...screens().slice(1).map((s) => [s.id, s.name])], (v) => {
+  const up = mainUpScreen(), left = mainLeftScreen();
+  const opts = [['', 'Nothing'], ...screens().slice(1).map((s) => [s.id, s.name])];
+  const rowUp = choice('Swipe up', up ? up.id : '', opts, (v) => {
     change((p) => {
+      if (!('mainLeft' in p) && p.swipe === 'side') p.mainLeft = p.main || null;
       p.main = v || null;
-      for (const l of p.screens[0].layers) if (l.tap && l.tap.to === v) l.tap = null;  // the gallery is not opened by a tap
+      p.swipe = 'up';
     }, { structure: true });
     renderProps(stage, true);
   });
+  rowUp.dataset.swipeDir = 'up';
+  const rowLeft = choice('Swipe left', left ? left.id : '', opts, (v) => {
+    change((p) => {
+      if (!('mainLeft' in p) && p.swipe === 'side') p.main = null;
+      p.mainLeft = v || null;
+      if (p.swipe === 'side') p.swipe = 'up';
+    }, { structure: true });
+    renderProps(stage, true);
+  });
+  rowLeft.dataset.swipeDir = 'left';
+  return [rowUp, rowLeft];
 }
 
-// The project's swipes (web/mockups/swipe-direction.html, variant D): two tiles, each a picture in this board's own
-// shape (round, wide, tall or square) — the home screen with the gallery coming in from the bottom or from the right,
-// the arrow the finger's way. Up: as HaloWatch, back down from the top edge; Left: back to the right from the left edge
+// Two tiles previewing active Swipe up and Swipe left assignments
 let waysN = 0;
 function swipeWays(stage) {
-  const way = swipeOf();
-  return h('div', { class: 'swipe-ways', role: 'radiogroup', 'aria-label': 'Swipe' }, ...SWIPES.map(([v, label]) => {
-    const b = h('button', { class: 'sway' + (v === way ? ' on' : ''), role: 'radio', 'aria-checked': String(v === way),
-      html: swipePicture(v === 'side') });
-    b.append(h('b', {}, label));
-    b.addEventListener('click', () => { if (v !== swipeOf()) setSwipe(v), renderProps(stage, true); });
+  const up = mainUpScreen(), left = mainLeftScreen();
+  const cards = [
+    ['up', 'Up', up],
+    ['side', 'Left', left],
+  ];
+  return h('div', { class: 'swipe-ways', 'aria-label': 'Active swipe gestures' }, ...cards.map(([v, label, target]) => {
+    const b = h('button', {
+      type: 'button',
+      class: 'sway' + (target ? ' on' : ''),
+      title: target ? `${label}: opens ${target.name} (click to change)` : `${label}: unassigned (pick a screen above)`,
+      html: swipePicture(v === 'side'),
+    });
+    b.append(h('b', {}, target ? `${label}: ${target.name}` : label));
+    b.addEventListener('click', () => {
+      const sel = document.querySelector(`[data-swipe-dir="${v === 'side' ? 'left' : 'up'}"] select`);
+      sel?.focus();
+    });
     return b;
   }));
 }
@@ -2065,19 +2101,32 @@ function fnProps(id) {
   return parts;
 }
 
-// A screen: its name (typed in its head), the home — what a swipe up opens
+// A screen: its name (rewritable in the head, explicit Screen label field, or pencil button in Screens list) and Home swipe targets
 function screenProps(stage, s) {
-  const face = s === home(), main = s === mainScreen();
-  const name = h('input', { class: 'props-title', type: 'text', value: s.name, spellcheck: 'false', 'aria-label': 'Name' });
-  name.addEventListener('input', () => { const v = name.value.trim(); if (v) change(() => { s.name = v; }, { key: s.id + 'name' }); });
+  const face = s === home(), main = mainScreens().includes(s);
+  const renameTo = (raw) => {
+    const v = raw.trim();
+    if (!v || v === s.name) return;
+    change(() => { s.name = v; }, { key: s.id + 'name' });
+    renderScreens(stage);
+    $('layers-title').textContent = activeScreen().name;
+  };
+  const name = h('input', { class: 'props-title', type: 'text', value: s.name, spellcheck: 'false', 'aria-label': 'Screen label' });
+  name.addEventListener('input', () => renameTo(name.value));
   name.addEventListener('change', () => emit('structure'));
   name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
+  refreshers.push(() => { if (document.activeElement !== name) name.value = s.name; });
+  const labelRow = textField('Screen label', () => s.name, (v) => renameTo(v), s.id + 'name');
+  const labelInput = labelRow.querySelector('input');
+  labelInput.addEventListener('change', () => emit('structure'));
   return [
-    head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen', [
+    head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Swipe screen' : 'Screen', [
+      { title: 'Rewrite screen label', icon: ICON.pen, fn: () => { labelInput.focus(); labelInput.select(); } },
       hasClipboard() ? { title: 'Paste clipboard here (⌘V)', icon: ICON.paste, fn: () => pasteLayer(stage, s) } : null,
       face ? null : { title: 'Delete the screen', icon: ICON.trash, cls: 'del', fn: () => removeScreen(s.id) },
     ]),
-    face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
+    h('div', { class: 'group' }, labelRow),
+    face ? h('div', { class: 'group' }, ...mainChoice(stage), swipeWays(stage)) : null,
     !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
     s.layers.some((l) => l.type === 'card' || l.type === 'devcard' || l.type === 'btn')

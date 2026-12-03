@@ -319,8 +319,9 @@ body[data-mode="try"] .left { bottom: auto; }
 .layer-icon { width: 18px; height: 18px; color: var(--dim); }
 .layer-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .layer-name input { width: 100%; background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 2px 4px; outline: none; }
+.layer-acts { display: flex; align-items: center; gap: 2px; }
 .layer .icon-btn { opacity: 0; }
-.layer:hover .icon-btn, .layer.off .icon-btn.eye { opacity: 1; }
+.layer:hover .icon-btn, .layer.sel .icon-btn.rename-btn, .layer.off .icon-btn.eye { opacity: 1; }
 .icon-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--dim); }
 .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-3); }
 .icon-btn svg, .layer-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -1075,10 +1076,10 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
    finger's arrow; the picked one — blue, as the start window's ways */
 .swipe-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
 .sway { display: grid; grid-template-rows: 62px auto; justify-items: center; align-items: center; gap: 4px; padding: 8px 6px 7px;
-  border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--dim); cursor: pointer; }
+  min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--dim); cursor: pointer; }
 .sway:hover { background: var(--panel-2); }
 .sway.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--text); }
-.sway b { font-weight: 600; font-size: 12.5px; }
+.sway b { font-weight: 600; font-size: 11.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sway svg { display: block; overflow: visible; }
 .sway .scr { fill: #000; }
 .sway .rim { fill: none; stroke: #44454b; stroke-width: 1.5; }

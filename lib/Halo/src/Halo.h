@@ -602,6 +602,8 @@ enum : uint8_t {
 // Позвать ещё раз — сменить главный (пустой экран {} — главного нет, как без halo_nav_begin): прежний и открытые на
 // нём прячутся, виден циферблат (так делает редактор PopkaStudio, когда галерею меняют или убирают)
 void halo_nav_begin(const HaloScreen &home);
+// Secondary swipe-left home panel (runs independently alongside halo_nav_begin's swipe-up panel)
+void halo_nav_begin_left(const HaloScreen &left);
 // Циферблат под всем: запуск — с него; переходы между ним и главным — Fade за пальцем. Свайп вверх по циферблату —
 // к главному; с главного и с открытого на нём экрана — его жест (HaloScreen::home: вниз от верхнего края, начат выше
 // zone px, или вверх от нижнего, начат ниже H − 70, или оба). Пришли на циферблат — открытый

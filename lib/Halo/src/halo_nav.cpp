@@ -106,6 +106,7 @@ static bool main_seen;  // главный был виден с тех пор, к
 // back (the rest of the main screen stays its own: the weather's pages, the radio's window). The screens opened on the
 // main keep their back. sheet_ax — the transition in hand runs along x (sheet_dir is 1 then: to the main — leftwards)
 static bool nav_side, sheet_ax;
+static HaloScreen main_up, main_left;
 static float sheet_dir = 1;  // 1 — к главному вверх (к циферблату — вниз), −1 — к циферблату вверх (жест снизу)
 static HaloSpring sheet = {1, 0, 1};  // 0 — циферблат, 1 — главный
 static HaloSpring sheet_pull;  // жест на циферблат снизу: насколько тянут, px (точки страниц)
@@ -157,14 +158,7 @@ void halo_view_commit(HaloItem &it, const HaloView &v) {
   halo_item_commit(it);
 }
 
-void halo_nav_begin(const HaloScreen &h) {
-  if (has_main) {  // главный меняют: прежний и открытые на нём — спрятать, на циферблат
-    for (int d = depth; d >= 0; d--)
-      if (scr[d].layout) scr[d].layout({0, 0, 1, 0});
-    depth = 0, view = V_HOME, back_drag = sheet_drag = main_seen = false;
-    if (has_face) halo_spring_set(sheet, 0), halo_spring_set(sheet_pull, 0);
-  }
-  scr[0] = h, has_main = h.layout != nullptr;
+static void nav_init_common() {
   K_IN_SLIDE = halo_spring(halo_stiff(300), 0.8f);
   K_IN_SCALE = halo_spring(halo_stiff(500), 1);
   K_IN_FADE = halo_spring(halo_stiff(1500), 1);
@@ -178,6 +172,29 @@ void halo_nav_begin(const HaloScreen &h) {
 #endif
   cover.kind = COVER_KIND, cover.color = 0, cover.alpha = 0;
   halo_command("back", [](const char *) { cmd_back = true; });
+}
+
+static void nav_reset_stack() {
+  for (int d = depth; d >= 0; d--)
+    if (scr[d].layout) scr[d].layout({0, 0, 1, 0});
+  depth = 0, view = V_HOME, back_drag = sheet_drag = main_seen = false;
+  if (has_face) halo_spring_set(sheet, 0), halo_spring_set(sheet_pull, 0);
+}
+
+void halo_nav_begin(const HaloScreen &h) {
+  if (has_main) nav_reset_stack();
+  main_up = h;
+  scr[0] = main_up.layout ? main_up : main_left;
+  has_main = main_up.layout != nullptr || main_left.layout != nullptr;
+  nav_init_common();
+}
+
+void halo_nav_begin_left(const HaloScreen &h) {
+  if (has_main) nav_reset_stack();
+  main_left = h;
+  scr[0] = main_up.layout ? main_up : main_left;
+  has_main = main_up.layout != nullptr || main_left.layout != nullptr;
+  nav_init_common();
 }
 
 // Открытый экран уже на месте для глаза: пружина сдвига ещё ~0,2 с доигрывает перелёт в 3–4 px (у круга — до 467 мс от
@@ -264,7 +281,7 @@ void halo_nav_face(const HaloScreen &f, float zone) {
   K_PULL = halo_spring(0.3f, 1);
   over_cover.kind = COVER_KIND, over_cover.color = 0, over_cover.alpha = 0;
   if (face.enter) face.enter();
-  halo_command("face", [](const char *a) { cmd_face = strstr(a, "off") ? 1 : 0; });
+  halo_command("face", [](const char *a) { cmd_face = strstr(a, "left") ? 2 : strstr(a, "off") ? 1 : 0; });
   halo_command("back", [](const char *) { cmd_back = true; });  // и без главного: закрыть экран поверх циферблата
 }
 
@@ -486,13 +503,24 @@ static bool sheet_update(float dt) {
   if (f.drag_start && here && !sheet_drag) {
     float dir = 0;
     bool ax = false;
-    if (!f.horiz) {
-      dir = up ? home_gesture(f) : !nav_side && f.y < f.y0 ? 1 : 0;
-    } else if (nav_side) {
-      ax = up ? view == V_HOME && f.x > f.x0 && f.x0 < back_zone : f.x < f.x0;
-      dir = ax ? 1 : 0;
+    const HaloScreen *next = nullptr;
+    if (!up) {
+      const HaloScreen *u = main_up.layout && (!nav_side || main_left.layout) ? &main_up : nullptr;
+      const HaloScreen *s = main_left.layout ? &main_left : (nav_side && main_up.layout ? &main_up : nullptr);
+      if (!f.horiz && f.y < f.y0 && u) ax = false, dir = 1, next = u;
+      else if (f.horiz && f.x < f.x0 && s) ax = true, dir = 1, next = s;
+    } else if (!sheet_ax) {
+      if (!f.horiz) dir = home_gesture(f);
+    } else {
+      if (f.horiz) ax = true, dir = view == V_HOME && f.x > f.x0 && (f.x0 < back_zone || scr[depth].home != HALO_HOME_UP) ? 1 : 0;
     }
     if (dir != 0 && halo_finger_claim(&sheet_owner)) {
+      if (next && scr[0].layout != next->layout) {
+        if (scr[0].layout) scr[0].layout({0, 0, 1, 0});
+        scr[0] = *next;
+        if (scr[0].enter) scr[0].enter();
+        halo_damage_all();
+      }
       // Подхватили на ходу движением в ту же сторону — переход идёт дальше (вперёд или назад) без скачка. В другую
       // (ушли с погоды вверх и сразу свайп вверх к галерее) — прошлый доигрывается сразу, новый — с места
       if (sheet.x != sheet.target && (dir != sheet_dir || ax != sheet_ax)) {
@@ -508,12 +536,23 @@ static bool sheet_update(float dt) {
   }
   if (cmd_face >= 0) {
     if (here && !sheet_drag) {
-      if (sheet.x == sheet.target) {  // с места; в пути — тот же переход вперёд или назад
-        sheet_in = cmd_face == 1;
-        sheet_ax = nav_side;  // (sideways — by a command too)
-        sheet_dir = !sheet_ax && cmd_face == 0 && view == V_TOP && scr[depth].home == HALO_HOME_UP ? -1 : 1;
+      const bool wantLeft = cmd_face == 2;
+      const bool wantOpen = cmd_face == 1 || cmd_face == 2;
+      if (wantOpen && sheet.x < 0.5f) {
+        const HaloScreen &pick = wantLeft ? (main_left.layout ? main_left : main_up)
+                                          : ((main_up.layout && (!nav_side || main_left.layout)) ? main_up : main_left);
+        if (pick.layout && scr[0].layout != pick.layout) {
+          if (scr[0].layout) scr[0].layout({0, 0, 1, 0});
+          scr[0] = pick;
+          if (scr[0].enter) scr[0].enter();
+        }
       }
-      sheet.target = cmd_face;
+      if (sheet.x == sheet.target) {  // с места; в пути — тот же переход вперёд или назад
+        sheet_in = wantOpen;
+        sheet_ax = wantLeft || (scr[0].layout == main_left.layout && main_left.layout != nullptr && main_left.layout != main_up.layout) || (nav_side && !main_left.layout);
+        sheet_dir = !sheet_ax && !wantOpen && view == V_TOP && scr[depth].home == HALO_HOME_UP ? -1 : 1;
+      }
+      sheet.target = wantOpen ? 1 : 0;
     }
     cmd_face = -1;
   }

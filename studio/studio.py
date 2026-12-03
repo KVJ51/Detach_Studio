@@ -1382,14 +1382,23 @@ def board_music(port, log, board):
 def main_index(project, screens):
     """Which screen a swipe up on the face opens (the gallery): its index, -1 — none."""
     ids = [scr["id"] for scr in screens]
+    if "mainLeft" not in project and project.get("swipe") == "side":
+        return -1
     main = project.get("main")
     return ids.index(main) if main in ids[1:] else -1
+
+
+def main_left_index(project, screens):
+    """Which screen a swipe left on the face opens: its index, -1 — none."""
+    ids = [scr["id"] for scr in screens]
+    left = project["mainLeft"] if "mainLeft" in project else (project.get("main") if project.get("swipe") == "side" else None)
+    return ids.index(left) if left in ids[1:] else -1
 
 
 def main_side(project):
     """The project's swipes sideways ("swipe": "side"): the gallery by a swipe to the left on the home screen, back — to
     the right from the left edge (halo_nav_side). No "swipe" or "up" — up, as before."""
-    return project.get("swipe") == "side"
+    return project.get("swipe") == "side" or bool(project.get("mainLeft"))
 
 
 def c_string(text):
@@ -1667,7 +1676,7 @@ def live_key(layer, home, rect=False):
 def live_shape(project, screens):
     """What only a Load brings for the whole watch: the screens and their order, the gallery, the Functions, the clock,
     the cities — 8 hex digits (LIVE_SHAPE)."""
-    side = [1] if main_side(project) else []  # (only when sideways: a project without it keeps the number it had)
+    side = [main_left_index(project, screens)] if main_left_index(project, screens) >= 0 or main_side(project) else []
     return live_hash([[scr["id"] for scr in screens], main_index(project, screens), clean_functions(project),
                       clean_time(project), clean_weather(project)] + side, 8)
 
@@ -1690,6 +1699,7 @@ def write_sketch(project, folder, meta=None):
         scr["layers"] = [layer for layer in scr["layers"] if not layer["hidden"] and layer["type"] not in lacks]
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
+    main_left = main_left_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
         for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
@@ -1759,8 +1769,9 @@ def write_sketch(project, folder, meta=None):
          "// moved from HaloWatch's place (dx, dy), the size k, colors, letter spacing, font, icons, a tap opens",
          "// screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.",
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
-         f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)"]
-    if main_side(project):  # (only then: a project without it builds the same sketch)
+         f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)",
+         f"#define MAIN_LEFT_SCREEN {main_left} // screen opened by a swipe left on the face (-1 — none)"]
+    if main_side(project) and main_left < 0:  # (legacy sideways-only mode: main swaps left)
         h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")
     fn = clean_functions(project)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
@@ -1868,7 +1879,7 @@ def write_sketch(project, folder, meta=None):
             # neither opens the face, the gallery or (a card) its own screen
             tap = layer["tap"] if i == 0 or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None
             to = index.get(tap["to"], -1) if tap else -1
-            if to in (0, main, i if i else -1):
+            if to in (0, i if i else -1):
                 to = -1
             fx = FX[tap["fx"]] if tap and to > 0 and tap["fx"] in FX else "HALO_FX_FADE"
             if kind in GALLERY:  # its text: the title, the line under it, the icon

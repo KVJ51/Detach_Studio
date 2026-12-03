@@ -651,19 +651,31 @@ export const layerById = (id) => {
   return null;
 };
 export const selected = () => (state.sel && state.sel.type === 'layer' ? layerById(state.sel.id) : null);
-// The gallery: the screen a swipe up on the face opens (null — none)
-export const mainScreen = () => {
-  const s = screenById(state.project.main);
+// The swipe screens: Swipe Up (project.main) and Swipe Left (project.mainLeft), with backwards compat for legacy swipe='side'
+export const mainUpScreen = () => {
+  const p = state.project;
+  if (!p) return null;
+  if (!('mainLeft' in p) && p.swipe === 'side') return null;
+  const s = screenById(p.main);
   return s && s !== home() ? s : null;
 };
+export const mainLeftScreen = () => {
+  const p = state.project;
+  if (!p) return null;
+  const id = 'mainLeft' in p ? p.mainLeft : (p.swipe === 'side' ? p.main : null);
+  const s = screenById(id);
+  return s && s !== home() ? s : null;
+};
+export const mainScreen = () => mainUpScreen() || mainLeftScreen();
+export const mainScreens = () => [...new Set([mainUpScreen(), mainLeftScreen()].filter(Boolean))];
 
 // A layer that can open a screen: on the watch face (any of its layers: halo_nav_face_open) or a card or the button
 // of the gallery on any screen (halo_nav_open)
 export const canLink = (l, s = screenOf(l.id)) => s === home() ? !KINDS[l.type].fixed : TAPS.has(l.type) || RADIO_LINKED.has(l.type);
-// Which screens it can open: not the face, not the gallery, not its own
+// Which screens it can open: not the face, not its own screen (runtime nav_scr stack prevents re-opening active screen)
 export const targetsFor = (l) => {
   const s = screenOf(l.id);
-  return screens().filter((q) => q !== home() && q !== mainScreen() && q !== s);
+  return screens().filter((q) => q !== home() && q !== s);
 };
 // Links: visible layers that open a screen — {layer, from, to, fx}; fx 'a16' — from the gallery's card or button
 export function links() {
@@ -677,22 +689,26 @@ export function links() {
   }
   return out;
 }
-// How the board gets to screen t from the face: [] — it is the face; steps — {main: true} (a swipe up: the gallery)
+// How the board gets to screen t from the face: [] — it is the face; steps — {main: true} (swipe up or left)
 // or {from, layer} (a tap on that layer of that screen: over the face, or onto the gallery's stack — up to 4 deep, as
 // lib/Halo's); null — nothing opens it. A screen a face's layer opens — over the face, the shortest way
 export function wayTo(t) {
   if (t === home()) return [];
   const all = links(), face = all.find((k) => k.from === home() && k.to === t);
   if (face) return [{ from: home(), layer: face.layer }];
-  const m = mainScreen();
-  if (!m) return null;
-  let paths = [[m, [{ main: true }]]];
+  const upScr = mainUpScreen(), leftScr = mainLeftScreen();
+  const entry = [];
+  if (upScr) entry.push([upScr, [{ main: 'up' }]]);
+  if (leftScr && leftScr !== upScr) entry.push([leftScr, [{ main: 'left' }]]);
+  if (!entry.length) return null;
+  const mainSet = new Set([upScr, leftScr].filter(Boolean));
+  let paths = entry;
   for (let depth = 0; depth <= 4 && paths.length; depth++) {
     const next = [];
     for (const [s, steps] of paths) {
       if (s === t) return steps;
       for (const k of all) {
-        if (k.from !== s || steps.some((q) => q.to === k.to) || k.to === m) continue;
+        if (k.from !== s || steps.some((q) => q.to === k.to) || mainSet.has(k.to)) continue;
         next.push([k.to, [...steps, { from: s, layer: k.layer, to: k.to }]]);
       }
     }
@@ -701,8 +717,8 @@ export function wayTo(t) {
   return null;
 }
 
-// Screens one can get to: what a link opens, and the gallery
-export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...(mainScreen() ? [mainScreen()] : [])])];
+// Screens one can get to: what a link opens, and either swipe screen
+export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...mainScreens()])];
 
 // A screen's list: its shown titles and cards, top to bottom (the order of its layers: gallery.h)
 export const listed = (s) => s.layers.filter((l) => LISTED.has(l.type) && !l.hidden);
@@ -1224,7 +1240,7 @@ function fixSelection() {
   const s = state.sel;
   if (!s) return;
   const ok = s.type === 'layer' || s.type === 'link' ? layerById(s.id) && (s.type !== 'link' || layerById(s.id).tap)
-    : s.type === 'main' ? mainScreen() : s.type === 'fn' ? FUNCTIONS[s.id] || s.id === 'buttons' : screenById(s.id);
+    : s.type === 'main' ? mainScreens().some((q) => q.id === s.id) : s.type === 'fn' ? FUNCTIONS[s.id] || s.id === 'buttons' : screenById(s.id);
   if (!ok) state.sel = null;
 }
 
