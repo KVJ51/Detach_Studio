@@ -550,15 +550,29 @@ export class Stage {
     return null;
   }
 
-  // The topmost visible layer of screen s under the board point (a few pixels of slack around thin letters)
+  // The topmost / smallest foreground visible layer of screen s under the board point (ring interiors pass clicks through)
   hitLayer(s, x, y, page = 0) {
     const boxes = this.boxes(s, page), pad = 4 / state.view.z + 2;
+    const scrArea = TW * TH;
+    const hits = [];
     for (let i = s.layers.length - 1; i >= 0; i--) {
-      const b = boxes[i];
-      if (!b || s.layers[i].hidden) continue;
-      if (x >= b[0] - pad && x <= b[2] + pad && y >= b[1] - pad && y <= b[3] + pad) return s.layers[i];
+      const l = s.layers[i], b = boxes[i];
+      if (!b || l.hidden || b[2] < b[0]) continue;
+      if (x < b[0] - pad || x > b[2] + pad || y < b[1] - pad || y > b[3] + pad) continue;
+      const bw = b[2] - b[0], bh = b[3] - b[1];
+      if (l.type === 'batring' || l.type === 'stepring' || (l.type === 'shape' && l.look === 'ring')) {
+        const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+        const rim = l.type === 'shape' ? Math.max(10, (l.span2 ?? 10) * (l.scale ?? 1) + 6) : 22 * (l.scale ?? 1);
+        const holeR = Math.min(bw, bh) / 2 - rim;
+        if (holeR > 8 && Math.hypot(x - cx, y - cy) < holeR) continue;
+      }
+      const area = bw * bh;
+      const isBg = l.type === 'stars' || l.type === 'shade' || area > scrArea * 0.45;
+      hits.push({ l, i, area, tier: isBg ? 1 : 0 });
     }
-    return null;
+    if (!hits.length) return null;
+    hits.sort((a, b) => a.tier - b.tier || a.area - b.area || b.i - a.i);
+    return hits[0].l;
   }
 
   layerHandles(l) {
@@ -1148,9 +1162,24 @@ export class Stage {
     }
   }
 
+  staggerOffset(kind, s, patch = {}) {
+    if (KINDS[kind]?.fixed || RADIAL.has(kind) || 'dx' in patch || 'dy' in patch) return {};
+    const [bx, by] = (this.live.bases || [])[KIND_INDEX[kind]] || [CX, CY];
+    const baseDx = Math.round(CX - bx), baseDy = Math.round(CY - by);
+    const sameSpot = (dx, dy) => s.layers.some((q) => !q.hidden && !KINDS[q.type]?.fixed && Math.hypot((q.dx ?? 0) - dx, (q.dy ?? 0) - dy) < 22);
+    const step = Math.max(46, Math.round(TW * 0.23));
+    const slots = [[0, 0], [-step, 0], [step, 0], [0, -step], [0, step], [-step, -step], [step, -step], [-step, step], [step, step]];
+    for (const [ox, oy] of slots) {
+      const dx = (kind === 'btn' || kind === 'text' || kind === 'shape' ? baseDx : 0) + ox;
+      const dy = (kind === 'btn' || kind === 'text' || kind === 'shape' ? baseDy : 0) + oy;
+      if (!sameSpot(dx, dy)) return { dx, dy };
+    }
+    return {};
+  }
+
   add(kind, s, x, y, patch = {}) {
     if (!allowedOn(kind, s)) return;  // (the Radio's screen: its own parts only, and they only there)
-    let at = { ...patch };
+    let at = { ...this.staggerOffset(kind, s, patch), ...patch };
     if (x !== undefined) {
       const [bx, by] = (this.live.bases || [])[KIND_INDEX[kind]] || [CX, CY];
       at = { dx: Math.round(x - bx), dy: Math.round(y - by), ...patch };
@@ -1163,6 +1192,7 @@ export class Stage {
       : kind === 'title' && listed(s).length ? listIndex(s, listed(s).length, kind) : s.layers.length;  // (a list's first title: its head, on top)
     change(() => { s.layers.splice(i, 0, l), shifts(); }, { structure: true });
     select({ type: 'layer', id: l.id });
+    if (!this.drawKeep && this.tool !== 'select') this.setTool('select');
     return l;
   }
 

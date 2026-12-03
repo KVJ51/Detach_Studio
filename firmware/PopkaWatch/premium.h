@@ -519,6 +519,11 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
   }
   P->used = n;
   for (int j = 0; j < n; j++) box_add(R.box, P->it[j]);
+  if (L.kind == FL_BTN && lroundf(L.p3) == 2 && P->w > 0 && a > 0.01f) {
+    const float hw = fmaxf(12.0f, P->w * 0.42f), hh = fmaxf(12.0f, P->h * 0.42f);
+    if (R.box[2] < R.box[0]) R.box[0] = bx - hw, R.box[1] = by - hh, R.box[2] = bx + hw, R.box[3] = by + hh;
+    else R.box[0] = fminf(R.box[0], bx - hw), R.box[1] = fminf(R.box[1], by - hh), R.box[2] = fmaxf(R.box[2], bx + hw), R.box[3] = fmaxf(R.box[3], by + hh);
+  }
   if (R.box[2] >= R.box[0]) P->x = (R.box[0] + R.box[2]) / 2, P->y = (R.box[1] + R.box[3]) / 2, P->w = R.box[2] - R.box[0], P->h = R.box[3] - R.box[1];
 }
 

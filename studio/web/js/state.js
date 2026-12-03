@@ -191,6 +191,172 @@ export const CUSTOM_FACES = {
     ['btn', { own: true, text: 'Chime', icon: 'bolt', what: 'chime', look: 'filled', color: '#1E3144', color2: '#A8C7FA', size: 13, dy: 34 }],
   ],
 };
+
+// Clean-UI Detach Device App templates: built entirely from native editable/movable layers (shapes, 5-font text,
+// interactive icon buttons, radial gauges, clocks, and week strips) scaled cleanly for TW × TH
+function appLayerPos(type, xFrac, yFrac) {
+  const cx = TW / 2, cy = TH / 2;
+  const bx = cx;
+  const by = type === 'status' ? (ROUND ? 54 : TH <= 320 ? 18 : 28)
+    : type === 'btn' ? (ROUND ? 352 : TH * 0.78)
+    : cy;
+  return { dx: Math.round(TW * xFrac - bx), dy: Math.round(TH * yFrac - by) };
+}
+const kx = (n) => Math.round(n * TW / 240);
+const ky = (n) => Math.round(n * TH / 280);
+const ks = (n) => Math.max(8, Math.round(n * Math.min(TW / 240, TH / 280)));
+
+export const DETACH_APPS = {
+  appClock: {
+    name: 'Clock App', title: 'Clock', icon: 'clock',
+    sub: 'Clean digital & dial timepiece with focus timer and buzzer chime',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.92, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['shape', { name: 'Clock Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.44), span: kx(208), span2: ky(136), spacing: ks(24), pill: true, color: '#141822', color2: '#262F42' }],
+      ['clock', { size: ks(62), weight: 640, spacing: -2, ...appLayerPos('shape', 0.5, 0.39), color: '#FFF8EE' }],
+      ['text', { name: 'Date Badge', text: 'TODAY · LOCAL', look: 'mono', format: 'center', pill: true, size: ks(10), weight: 700, spacing: 1, ...appLayerPos('text', 0.5, 0.58), color: '#8AB4F8', color2: '#1E2738' }],
+      ['btn', { name: 'Timer', text: 'Focus', icon: 'stopwatch', what: 'link', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.31, 0.82), span: kx(92), color: '#182233', color2: '#A8C7FA', color3: '#4C8DFF', linkTo: 'Timer' }],
+      ['btn', { name: 'Chime', text: 'Chime', icon: 'bell', what: 'chime', look: 'filled', size: ks(12), ...appLayerPos('btn', 0.69, 0.82), span: kx(92), color: '#1E3326', color2: '#6DD58C' }],
+    ],
+  },
+  appCalendar: {
+    name: 'Calendar App', title: 'Calendar', icon: 'calendar',
+    sub: 'Week calendar strip, today highlight, and upcoming schedule cards',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['text', { name: 'Heading', text: 'Calendar', look: 'sans', format: 'left', size: ks(19), weight: 700, ...appLayerPos('text', 0.25, 0.16), color: '#FFF8EE' }],
+      ['text', { name: 'Today Pill', text: 'DEC', look: 'mono', pill: true, size: ks(10), weight: 700, ...appLayerPos('text', 0.80, 0.16), color: '#FF8A80', color2: '#2E1B1D' }],
+      ['weekarc', { angle: 0, radius: Math.round(Math.min(TW, TH) * 0.38), size: ks(12), spacing: 2, dx: 0, dy: -ky(52), color: '#9DA5B4', color2: '#464C59', color3: '#FF8A80' }],
+      ['shape', { name: 'Event 1 Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.52), span: kx(210), span2: ky(46), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
+      ['shape', { name: 'Blue Accent', look: 'pill', ...appLayerPos('shape', 0.14, 0.52), span: ks(5), span2: ky(24), color: '#4C8DFF' }],
+      ['text', { name: 'Event 1', text: '10:00 Design Sync', look: 'sans', format: 'left', size: ks(13), weight: 600, ...appLayerPos('text', 0.52, 0.52), color: '#F0F4FA' }],
+      ['shape', { name: 'Event 2 Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.72), span: kx(210), span2: ky(46), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
+      ['shape', { name: 'Green Accent', look: 'pill', ...appLayerPos('shape', 0.14, 0.72), span: ks(5), span2: ky(24), color: '#6DD58C' }],
+      ['text', { name: 'Event 2', text: '15:30 Detach Build', look: 'sans', format: 'left', size: ks(13), weight: 600, ...appLayerPos('text', 0.53, 0.72), color: '#D7E0EE' }],
+    ],
+  },
+  appSettings: {
+    name: 'Settings Page', title: 'Settings', icon: 'gear',
+    sub: 'Clean UI Settings hub with Display, Battery, AOD, Lock & Chime controls',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['text', { name: 'Title', text: 'Settings', look: 'sans', format: 'left', size: ks(19), weight: 700, ...appLayerPos('text', 0.25, 0.16), color: '#FFF8EE' }],
+      ['shape', { name: 'Display Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.31), span: kx(212), span2: ky(42), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
+      ['btn', { name: 'Display', text: '', icon: 'sun', what: 'link', look: 'badge', size: ks(16), span: ks(30), ...appLayerPos('btn', 0.18, 0.31), color: '#A8C7FA', color2: '#1B1B1F', linkTo: 'Display' }],
+      ['text', { name: 'Display Label', text: 'Display & Bright', look: 'sans', format: 'left', size: ks(13), weight: 620, ...appLayerPos('text', 0.54, 0.31), color: '#F2F4F8' }],
+      ['shape', { name: 'Battery Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.49), span: kx(212), span2: ky(42), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
+      ['btn', { name: 'Battery', text: '', icon: 'battery', what: 'link', look: 'badge', size: ks(16), span: ks(30), ...appLayerPos('btn', 0.18, 0.49), color: '#6DD58C', color2: '#1B1B1F', linkTo: 'Battery' }],
+      ['text', { name: 'Battery Label', text: 'Battery & Power', look: 'sans', format: 'left', size: ks(13), weight: 620, ...appLayerPos('text', 0.54, 0.49), color: '#F2F4F8' }],
+      ['shape', { name: 'System Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.67), span: kx(212), span2: ky(42), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
+      ['btn', { name: 'System', text: '', icon: 'chip', what: 'link', look: 'badge', size: ks(16), span: ks(30), ...appLayerPos('btn', 0.18, 0.67), color: '#C9A7E8', color2: '#1B1B1F', linkTo: 'Device' }],
+      ['text', { name: 'System Label', text: 'About & System', look: 'sans', format: 'left', size: ks(13), weight: 620, ...appLayerPos('text', 0.54, 0.67), color: '#F2F4F8' }],
+      ['btn', { name: 'AOD', text: '', icon: 'moon', what: 'aod', look: 'badge', size: ks(17), span: ks(40), ...appLayerPos('btn', 0.24, 0.86), color: '#242A38', color2: '#B57EFF' }],
+      ['btn', { name: 'Lock', text: '', icon: 'lock', what: 'lock', look: 'badge', size: ks(17), span: ks(40), ...appLayerPos('btn', 0.50, 0.86), color: '#242A38', color2: '#FFAB91' }],
+      ['btn', { name: 'Chime', text: '', icon: 'bell', what: 'chime', look: 'badge', size: ks(17), span: ks(40), ...appLayerPos('btn', 0.76, 0.86), color: '#242A38', color2: '#6DD58C' }],
+    ],
+  },
+  appControl: {
+    name: 'Control Center', title: 'Controls', icon: 'menu',
+    sub: 'Quick-toggle panel for Wi-Fi, AOD, Lock, Sleep, Brightness and Buzzer',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['shape', { name: 'Control Surface', look: 'rect', ...appLayerPos('shape', 0.5, 0.54), span: kx(216), span2: ky(196), spacing: ks(22), pill: true, color: '#141821', color2: '#273042' }],
+      ['btn', { name: 'Wi-Fi', text: '', icon: 'wifi', what: 'link', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.24, 0.36), color: '#24406B', color2: '#8AB4F8', linkTo: 'Settings' }],
+      ['btn', { name: 'AOD', text: '', icon: 'moon', what: 'aod', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.50, 0.36), color: '#2E2246', color2: '#C9A7E8' }],
+      ['btn', { name: 'Lock', text: '', icon: 'lock', what: 'lock', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.76, 0.36), color: '#38251E', color2: '#FFAB91' }],
+      ['text', { name: 'Row 1 Labels', text: 'Wi-Fi      AOD      Lock', look: 'sans', size: ks(10), weight: 600, ...appLayerPos('text', 0.5, 0.49), color: '#8E97A8' }],
+      ['btn', { name: 'Chime', text: '', icon: 'bell', what: 'chime', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.24, 0.65), color: '#1D3326', color2: '#6DD58C' }],
+      ['btn', { name: 'Display', text: '', icon: 'sun', what: 'link', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.50, 0.65), color: '#362F1B', color2: '#FFD54F', linkTo: 'Display' }],
+      ['btn', { name: 'Sleep', text: '', icon: 'bolt', what: 'sleep', look: 'badge', size: ks(20), span: ks(48), ...appLayerPos('btn', 0.76, 0.65), color: '#3B2022', color2: '#FF8A80' }],
+      ['text', { name: 'Row 2 Labels', text: 'Chime    Bright   Sleep', look: 'sans', size: ks(10), weight: 600, ...appLayerPos('text', 0.5, 0.78), color: '#8E97A8' }],
+    ],
+  },
+  appHealth: {
+    name: 'Health & Activity', title: 'Health', icon: 'pulse',
+    sub: 'Steps & Battery activity dashboard with dual radial dials and step counter',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['text', { name: 'Title', text: 'Activity', look: 'sans', format: 'left', size: ks(19), weight: 700, ...appLayerPos('text', 0.24, 0.16), color: '#FFF8EE' }],
+      ['btn', { name: 'Heart', text: '', icon: 'heart', what: 'chime', look: 'icon', size: ks(18), ...appLayerPos('btn', 0.84, 0.16), color2: '#FF6B81' }],
+      ['shape', { name: 'Steps Tile', look: 'rect', ...appLayerPos('shape', 0.28, 0.45), span: kx(98), span2: ky(112), spacing: ks(18), pill: true, color: '#161A24', color2: '#2B3242' }],
+      ['gauge', { what: 'steps', text: 'STEPS', scale: 0.72, size: ks(17), size2: ks(9), ...appLayerPos('gauge', 0.28, 0.45), color: '#FF8A80', color2: '#272B36', color3: '#FFF8EE' }],
+      ['shape', { name: 'Battery Tile', look: 'rect', ...appLayerPos('shape', 0.72, 0.45), span: kx(98), span2: ky(112), spacing: ks(18), pill: true, color: '#161A24', color2: '#2B3242' }],
+      ['gauge', { what: 'bat', text: 'CHARGE', scale: 0.72, size: ks(17), size2: ks(9), ...appLayerPos('gauge', 0.72, 0.45), color: '#6DD58C', color2: '#272B36', color3: '#FFF8EE' }],
+      ['btn', { name: 'Open Steps', text: 'Daily Goal 10k', icon: 'run', what: 'link', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.5, 0.82), span: kx(196), color: '#1C222E', color2: '#FF8A80', color3: '#FF8A80', linkTo: 'Steps' }],
+    ],
+  },
+  appTimer: {
+    name: 'Focus Timer', title: 'Timer', icon: 'stopwatch',
+    sub: 'Minimal focus timer dial with chime alert and sleep controls',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#FF8A80' }],
+      ['gauge', { what: 'steps', text: '25:00 FOCUS', scale: 1.05, size: ks(22), size2: ks(10), ...appLayerPos('gauge', 0.5, 0.42), color: '#FF8A80', color2: '#252932', color3: '#FFF8EE' }],
+      ['text', { name: 'Mode Pill', text: 'DEEP WORK', look: 'mono', pill: true, size: ks(10), weight: 700, spacing: 1, ...appLayerPos('text', 0.5, 0.67), color: '#FF8A80', color2: '#2B1B1D' }],
+      ['btn', { name: 'Chime', text: 'Ring Bell', icon: 'bell', what: 'chime', look: 'filled', size: ks(12), ...appLayerPos('btn', 0.31, 0.84), span: kx(100), color: '#2B1D1E', color2: '#FF8A80' }],
+      ['btn', { name: 'Sleep', text: 'Rest', icon: 'moon', what: 'sleep', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.70, 0.84), span: kx(84), color: '#181C26', color2: '#9DA5B4', color3: '#3C4354' }],
+    ],
+  },
+  appNotifs: {
+    name: 'Notifications', title: 'Alerts', icon: 'bell',
+    sub: 'Clean message and system alert cards',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['text', { name: 'Heading', text: 'Alerts', look: 'sans', format: 'left', size: ks(19), weight: 700, ...appLayerPos('text', 0.22, 0.16), color: '#FFF8EE' }],
+      ['text', { name: 'Unread', text: '2 NEW', look: 'mono', pill: true, size: ks(10), weight: 700, ...appLayerPos('text', 0.80, 0.16), color: '#8AB4F8', color2: '#1C283B' }],
+      ['shape', { name: 'Msg Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.38), span: kx(212), span2: ky(66), spacing: ks(16), pill: true, color: '#161B25', color2: '#2A3346' }],
+      ['btn', { name: 'Mail Icon', text: '', icon: 'envelope', what: 'chime', look: 'badge', size: ks(16), span: ks(32), ...appLayerPos('btn', 0.18, 0.35), color: '#8AB4F8', color2: '#1B1B1F' }],
+      ['text', { name: 'Msg Title', text: 'Detach Connected', look: 'sans', format: 'left', size: ks(13), weight: 700, ...appLayerPos('text', 0.56, 0.34), color: '#FFF8EE' }],
+      ['text', { name: 'Msg Body', text: 'Sync ready via Studio', look: 'sans', format: 'left', size: ks(11), weight: 500, ...appLayerPos('text', 0.56, 0.43), color: '#8E97A8' }],
+      ['shape', { name: 'Bat Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.67), span: kx(212), span2: ky(66), spacing: ks(16), pill: true, color: '#161B25', color2: '#2A3346' }],
+      ['btn', { name: 'Power Icon', text: '', icon: 'bolt', what: 'link', look: 'badge', size: ks(16), span: ks(32), ...appLayerPos('btn', 0.18, 0.64), color: '#6DD58C', color2: '#1B1B1F', linkTo: 'Battery' }],
+      ['text', { name: 'Bat Title', text: 'Power Healthy', look: 'sans', format: 'left', size: ks(13), weight: 700, ...appLayerPos('text', 0.54, 0.63), color: '#FFF8EE' }],
+      ['text', { name: 'Bat Body', text: '89% · Normal Mode', look: 'sans', format: 'left', size: ks(11), weight: 500, ...appLayerPos('text', 0.55, 0.72), color: '#8E97A8' }],
+    ],
+  },
+  appSystem: {
+    name: 'System Monitor', title: 'Device', icon: 'chip',
+    sub: 'Live CPU load, RAM usage and chip temperature telemetry screen',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['text', { name: 'Title', text: 'DETACH · S3', look: 'mono', size: ks(14), weight: 700, spacing: 1, ...appLayerPos('text', 0.5, 0.17), color: '#8AD6F0' }],
+      ['shape', { name: 'Telemetry Box', look: 'rect', ...appLayerPos('shape', 0.5, 0.51), span: kx(214), span2: ky(142), spacing: ks(20), pill: true, color: '#131720', color2: '#242D3F' }],
+      ['gauge', { what: 'cpu', text: 'CPU', scale: 0.64, size: ks(16), size2: ks(9), ...appLayerPos('gauge', 0.24, 0.49), color: '#8AD6F0', color2: '#232834', color3: '#FFF8EE' }],
+      ['gauge', { what: 'mem', text: 'RAM', scale: 0.64, size: ks(16), size2: ks(9), ...appLayerPos('gauge', 0.50, 0.49), color: '#C9A7E8', color2: '#232834', color3: '#FFF8EE' }],
+      ['gauge', { what: 'temp', text: 'TEMP', scale: 0.64, size: ks(16), size2: ks(9), ...appLayerPos('gauge', 0.76, 0.49), color: '#FFAB91', color2: '#232834', color3: '#FFF8EE' }],
+      ['btn', { name: 'Power Btn', text: 'System & Power', icon: 'gauge', what: 'link', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.5, 0.85), span: kx(184), color: '#18212E', color2: '#8AD6F0', color3: '#3B5670', linkTo: 'Power' }],
+    ],
+  },
+  appMedia: {
+    name: 'Media Player', title: 'Audio', icon: 'music',
+    sub: 'Clean Now-Playing card with artwork tile, track typography and buttons',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#C9A7E8' }],
+      ['shape', { name: 'Album Art', look: 'rect', ...appLayerPos('shape', 0.5, 0.34), span: ks(94), span2: ks(94), spacing: ks(22), pill: true, color: '#1C2233', color2: '#3B4566' }],
+      ['btn', { name: 'Music Glyph', text: '', icon: 'music', what: 'chime', look: 'icon', size: ks(30), ...appLayerPos('btn', 0.5, 0.34), color2: '#C9A7E8' }],
+      ['text', { name: 'Track', text: 'Nocturne Op.15', look: 'italic', size: ks(20), ...appLayerPos('text', 0.5, 0.60), color: '#FFF8EE' }],
+      ['text', { name: 'Artist', text: 'Chopin · Detach Audio', look: 'sans', size: ks(11), weight: 500, ...appLayerPos('text', 0.5, 0.69), color: '#8E97A8' }],
+      ['btn', { name: 'Prev', text: '', icon: 'chevron', what: 'chime', look: 'badge', size: ks(15), span: ks(38), ...appLayerPos('btn', 0.25, 0.84), color: '#1E232E', color2: '#A5AEBE' }],
+      ['btn', { name: 'Play', text: '', icon: 'play', what: 'link', look: 'badge', size: ks(18), span: ks(48), ...appLayerPos('btn', 0.50, 0.84), color: '#C9A7E8', color2: '#1B1B1F', linkTo: 'Music' }],
+      ['btn', { name: 'Volume', text: '', icon: 'volume', what: 'chime', look: 'badge', size: ks(15), span: ks(38), ...appLayerPos('btn', 0.75, 0.84), color: '#1E232E', color2: '#A5AEBE' }],
+    ],
+  },
+  appLauncher: {
+    name: 'App Launcher', title: 'Apps', icon: 'apps',
+    sub: 'Clean 3×3 circular app grid — resize, move or link every app icon',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['btn', { name: 'Clock', text: '', icon: 'clock', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.23, 0.27), color: '#8AB4F8', color2: '#1B1B1F', linkTo: 'Clock' }],
+      ['btn', { name: 'Calendar', text: '', icon: 'calendar', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.50, 0.27), color: '#FF8A80', color2: '#1B1B1F', linkTo: 'Calendar' }],
+      ['btn', { name: 'Settings', text: '', icon: 'gear', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.77, 0.27), color: '#A8C7FA', color2: '#1B1B1F', linkTo: 'Settings' }],
+      ['btn', { name: 'Weather', text: '', icon: 'sun', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.23, 0.53), color: '#FFD54F', color2: '#1B1B1F', linkTo: 'Weather' }],
+      ['btn', { name: 'Health', text: '', icon: 'pulse', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.50, 0.53), color: '#FF6B81', color2: '#1B1B1F', linkTo: 'Health' }],
+      ['btn', { name: 'Battery', text: '', icon: 'battery', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.77, 0.53), color: '#6DD58C', color2: '#1B1B1F', linkTo: 'Battery' }],
+      ['btn', { name: 'Audio', text: '', icon: 'music', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.23, 0.79), color: '#C9A7E8', color2: '#1B1B1F', linkTo: 'Audio' }],
+      ['btn', { name: 'Timer', text: '', icon: 'stopwatch', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.50, 0.79), color: '#FFAB91', color2: '#1B1B1F', linkTo: 'Timer' }],
+      ['btn', { name: 'Controls', text: '', icon: 'menu', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.77, 0.79), color: '#8AD6F0', color2: '#1B1B1F', linkTo: 'Controls' }],
+    ],
+  },
+};
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -648,7 +814,8 @@ export function relaySizes(l, from) {
 export function newScreen(kind = 'empty', { card = true } = {}) {
   const right = Math.max(...screens().map((s) => s.x + TW));
   const n = screens().length;
-  const named = { face: 'Watch face', foursides: 'Four sides', weather: 'Weather', gallery: 'Gallery' }[kind];
+  const tpl = DETACH_APPS[kind];
+  const named = tpl ? tpl.title : { face: 'Watch face', foursides: 'Four sides', weather: 'Weather', gallery: 'Gallery' }[kind];
   const name = named ? (screens().some((s) => s.name === named) ? `${named} ${n}` : named) : `Screen ${n}`;
   const s = { id: nextId(named ? kind : 'screen'), name, x: right + GAP, y: home().y, layers: [] };
   if (kind === 'gallery') {
@@ -658,6 +825,18 @@ export function newScreen(kind = 'empty', { card = true } = {}) {
   const parts = ({ face: FACE_SCREEN, weather: WEATHER_SCREEN, gallery: GALLERY_SCREEN }[kind] || []).filter((t) => card || t !== 'card');
   for (const type of parts) s.layers.push(newLayer(type, null, s));
   if (CUSTOM_FACES[kind]) for (const [type, look] of CUSTOM_FACES[kind]) s.layers.push(newLayer(type, look, s));
+  if (tpl) {
+    const existing = screens();
+    for (const [type, cfg] of tpl.layers()) {
+      const { linkTo, ...rest } = cfg;
+      const l = newLayer(type, { own: true, ...rest }, s);
+      if (linkTo) {
+        const tgt = existing.find((q) => q !== home() && q !== mainScreen() && q.name.toLowerCase().startsWith(linkTo.toLowerCase()));
+        if (tgt) l.tap = { to: tgt.id, fx: 'a16' };
+      }
+      s.layers.push(l);
+    }
+  }
   if (kind === 'foursides') for (const [type, look] of FOUR_SIDES) s.layers.push(newLayer(type, look, s));
   return s;
 }

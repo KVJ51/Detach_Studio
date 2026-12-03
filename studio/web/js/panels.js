@@ -12,7 +12,7 @@ import {
   savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS,
-  STATUS_LOOKS, BTN_WHATS, BTN_LOOKS, GAUGE_WHATS, CUSTOM_FACES, TEXT_FONTS, TEXT_ALIGNS, SHAPE_LOOKS,
+  STATUS_LOOKS, BTN_WHATS, BTN_LOOKS, GAUGE_WHATS, CUSTOM_FACES, DETACH_APPS, TEXT_FONTS, TEXT_ALIGNS, SHAPE_LOOKS,
 } from './state.js';
 import { thumb } from './previews.js';
 import { openWifi, needWifi } from './wifi.js';
@@ -189,6 +189,11 @@ export const SCREEN_CARDS = {
       : `A new gallery: the title, the time and a card; ${swipeWords()} on the home screen opens it`;
   } },
   empty: { name: 'Empty', icon: 'empty', kind: 'empty', sub: 'A blank screen' },
+  ...Object.fromEntries(Object.entries(DETACH_APPS).map(([k, v]) => [k, {
+    name: v.name,
+    icon: ({ calendar: 'date', gear: 'tools', stopwatch: 'pomodoro', pulse: 'steps', menu: 'apps', bell: 'agent', chip: 'devcard' }[v.icon] || v.icon || 'widgets'),
+    kind: k, detachApp: true, sub: v.sub,
+  }])),
 };
 if (!ROUND) {
   SCREEN_CARDS.fwhole.name = 'Status line';
@@ -215,6 +220,7 @@ export const SHELVES = {
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
   app: [
+    { name: 'Clean UI', icon: 'apps', items: Object.keys(DETACH_APPS) },
     { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'battery', 'charge', 'about'] },
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
@@ -251,7 +257,9 @@ export function placesOf(key) {
   const where = [], layersWhere = (test) => { for (const s of screens()) for (const l of s.layers) if (test(l)) where.push(s.name); };
   if (SCREEN_CARDS[key]) {
     const kind = SCREEN_CARDS[key].kind;
-    if (kind === 'gallery') mainScreen() && where.push(mainScreen().name);
+    if (DETACH_APPS[kind]) {
+      for (const s of screens()) if (s.id.startsWith(kind) || s.name === DETACH_APPS[kind].title) where.push(s.name);
+    } else if (kind === 'gallery') mainScreen() && where.push(mainScreen().name);
     else if (home().face === kind && (kind !== 'blankface' || !home().layers.length)) where.push(home().name);  // (Empty — while it is)
   } else if (SECTIONS[key]) {
     const own = sectionParts(key).map(sectionPart).map(([k]) => k).find((k) => !['arc', 'title', 'dots', 'scroll'].includes(k));
@@ -275,7 +283,7 @@ function onWatch(b, where) {
 // A folder's categories: how many each holds and its tiles (Faces → Saved: the project's own faces, then Add)
 const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
-export const fits = (key) => (SCREEN_CARDS[key] ? (!SCREEN_CARDS[key].rectOnly || !ROUND) && allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
+export const fits = (key) => (SCREEN_CARDS[key] ? (DETACH_APPS[SCREEN_CARDS[key].kind] ? DETACH_APPS[SCREEN_CARDS[key].kind].layers().every(([t]) => allowed('layers', t)) : (!SCREEN_CARDS[key].rectOnly || !ROUND) && allowed('screens', SCREEN_CARDS[key].kind)) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
     : allowed('layers', key));

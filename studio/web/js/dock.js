@@ -101,7 +101,11 @@ export function initDock(stage) {
     }
     if (!s) return;
     if (item.mode === 'preset') return stage.addPreset(item.key, s, x, y);
-    if (item.mode === 'icon') return stage.addIcon(item.key, s, x, y);
+    if (item.mode === 'icon') {
+      const r = stage.addIcon(item.key, s, x, y);
+      if (!stage.drawKeep && stage.tool !== 'select') stage.setTool('select');
+      return r;
+    }
     if (item.mode === 'kind') {
       if (IN_GALLERY.has(item.key) && !targetScreen) return toGallery(stage, item.key);
       const dst = RADIO_PARTS.has(item.key) && !isRadio(s) ? (screens().find(isRadio) || s) : s;
@@ -225,6 +229,7 @@ export function initDock(stage) {
       More: 'widget',
       'Built-in': 'app',
       Gallery: 'app',
+      'Clean UI': 'app',
       Shade: 'app',
       Media: 'app',
       Info: 'app',
