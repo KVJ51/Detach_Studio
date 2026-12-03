@@ -2,7 +2,7 @@
 // functions: Always On, the buttons, Wi-Fi, Bluetooth — a fourth tile, its menu to the right; each one's switch is in its
 // Properties), Screens and Layers (of the active screen, a line between them to drag) and Properties (of a layer, a
 // screen, a link, the way to the gallery or a function: what can be set, no more).
-import { BOARD, ROUND, WATCH, TW, TH, allowed, lacks } from './screen.js';
+import { BOARD, ROUND, WATCH, TW, TH, CX, CY, allowed, lacks } from './screen.js';
 import {
   state, screens, home, screenById, activeScreen, layers, selected, select, change, KINDS, layerById, screenOf,
   linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
@@ -628,6 +628,115 @@ function addFaceCard(stage) {
     input.addEventListener('blur', () => setTimeout(() => { if (document.contains(input)) done(false); }));
   });
   return b;
+}
+
+const DEV_ICON = { cpu: 'chip', mem: 'memory', bat: 'battery', temp: 'thermo', snd: 'volume', mot: 'run' };
+
+function cardIconLayer(l, s, style = 'badge') {
+  const icon = l.icon || DEV_ICON[l.what] || 'star';
+  const lbl = (l.text || l.name || 'Icon').trim();
+  const c = l.color || '#A8C7FA';
+  return newLayer('btn', {
+    name: lbl,
+    icon,
+    text: '',
+    what: 'link',
+    look: style,
+    size: 22,
+    span: style === 'icon' ? 0 : 54,
+    scale: 1,
+    color: c,
+    color2: style === 'icon' ? c : '#1B1B1F',
+    color3: c,
+    tap: l.tap ? { ...l.tap } : null,
+  }, s);
+}
+
+export function cardToIcon(stage, l, style = 'badge') {
+  const s = screenOf(l.id);
+  if (!s || (l.type !== 'card' && l.type !== 'devcard')) return;
+  const idx = s.layers.indexOf(l);
+  const box = stage?.boxes?.(s)?.[idx];
+  const btn = cardIconLayer(l, s, style);
+  if (box && box[2] > box[0]) {
+    btn.dx = Math.round((box[0] + box[2]) / 2 - CX);
+    btn.dy = Math.round((box[1] + box[3]) / 2 - CY);
+  }
+  change(() => {
+    s.layers.splice(idx, 1, btn);
+    if (!s.layers.some((q) => q.type === 'card' || q.type === 'devcard')) {
+      s.layers = s.layers.filter((q) => q.type !== 'scroll' && q.type !== 'edge');
+    }
+  }, { structure: true });
+  select({ type: 'layer', id: btn.id });
+  saved.note = `${btn.name}: converted to resizable icon button`;
+  return btn;
+}
+
+export function arrangeIcons(stage, s, mode = 'grid3', style = null) {
+  if (!s) return;
+  const hasCards = s.layers.some((l) => l.type === 'card' || l.type === 'devcard');
+  const convertStyle = style || 'badge';
+  change(() => {
+    if (hasCards) {
+      s.layers = s.layers
+        .filter((l) => l.type !== 'scroll' && l.type !== 'edge')
+        .map((l) => (l.type === 'card' || l.type === 'devcard' ? cardIconLayer(l, s, convertStyle) : l));
+    }
+    const btns = s.layers.filter((l) => !l.hidden && l.type === 'btn');
+    if (!btns.length) return;
+    const n = btns.length;
+    const hasTop = s.layers.some((q) => !q.hidden && (q.type === 'arc' || q.type === 'title'));
+    const topPad = hasTop ? Math.round(TH * 0.16) : 16;
+    const uh = Math.max(80, TH - topPad - 16);
+    const midY = topPad + uh / 2;
+    let tile = 54;
+    const pos = [];
+    if (mode === 'circle') {
+      const r = Math.round(Math.min(TW, uh) * 0.31);
+      tile = Math.max(32, Math.min(58, Math.floor((2 * Math.PI * r) / Math.max(4, n) - 8)));
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + (2 * Math.PI * i) / n;
+        pos.push([CX + r * Math.cos(ang), midY + r * Math.sin(ang)]);
+      }
+    } else if (mode === 'col') {
+      tile = Math.max(30, Math.min(60, Math.floor(uh / n - 8)));
+      const step = tile + Math.min(12, Math.max(6, Math.floor((uh - n * tile) / Math.max(1, n))));
+      const y0 = midY - ((n - 1) * step) / 2;
+      for (let i = 0; i < n; i++) pos.push([CX, y0 + i * step]);
+    } else {
+      const cols = mode === 'row' ? n : Math.min(mode === 'grid2' ? 2 : 3, n);
+      const rows = Math.ceil(n / cols);
+      tile = Math.max(32, Math.min(mode === 'grid2' ? 76 : 60,
+        Math.floor((TW - 24) / cols - 8), Math.floor(uh / rows - 8)));
+      const gx = Math.min(16, Math.max(6, Math.floor((TW - 20 - cols * tile) / Math.max(1, cols))));
+      const gy = Math.min(16, Math.max(6, Math.floor((uh - rows * tile) / Math.max(1, rows))));
+      const sx = tile + gx, sy = tile + gy;
+      const y0 = midY - ((rows - 1) * sy) / 2;
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / cols), c = i % cols;
+        const inRow = r === rows - 1 ? n - r * cols : cols;
+        const x0 = CX - ((inRow - 1) * sx) / 2;
+        pos.push([x0 + c * sx, y0 + r * sy]);
+      }
+    }
+    const icSize = Math.max(14, Math.min(34, Math.round(tile * 0.42)));
+    btns.forEach((b, i) => {
+      if (style) {
+        b.look = style;
+        b.color2 = style === 'icon' ? (b.color2 === '#1B1B1F' ? (b.color || '#FFF8EE') : b.color2) : '#1B1B1F';
+      }
+      b.dx = Math.round(pos[i][0] - CX);
+      b.dy = Math.round(pos[i][1] - CY);
+      b.scale = 1;
+      b.size = icSize;
+      if (b.look === 'badge' || b.look === 'square') b.span = tile;
+      else if (b.look === 'icon') b.span = 0;
+    });
+  }, { structure: true });
+  const first = s.layers.find((l) => !l.hidden && l.type === 'btn');
+  if (first) select({ type: 'layer', id: first.id });
+  saved.note = `${s.name}: arranged icon buttons — drag or resize any icon`;
 }
 
 // Any screen as the watch face: it goes first (the home) and takes the home's place on the map; the old home stays
@@ -1610,7 +1719,14 @@ function layerProps(stage, l) {
       choice('Shows', l.what, DEVS, (v) => change(() => { l.what = v; }, { structure: true })), words('Label', 'text'),
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
       color('Accent', () => l.color, upd('color'), 'color'),
-      color('Card', () => l.color2, upd('color2'), 'color2')));
+      color('Card', () => l.color2, upd('color2'), 'color2')),
+      h('div', { class: 'group' }, h('h3', {}, 'Icon Button & Arrange'),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary small', onclick: () => cardToIcon(stage, l, 'badge') }, 'Keep icon only'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid3', 'badge') }, 'All → 3-Col Grid')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid2', 'badge') }, 'All → 2-Col'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'circle', 'badge') }, 'All → Circle'))));
   } else if (l.type === 'device') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Screen'),
       choice('Shows', l.what, DEVS.filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
@@ -1619,7 +1735,17 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'), words('Title', 'text'), words('Subtitle', 'subtitle'),
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
       color('Circle', () => l.color, upd('color'), 'color'),
-      color('Card', () => l.color2, upd('color2'), 'color2')));
+      color('Card', () => l.color2, upd('color2'), 'color2')),
+      h('div', { class: 'group' }, h('h3', {}, 'Icon Button & Arrange'),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary small', onclick: () => cardToIcon(stage, l, 'badge') }, 'Keep icon only'),
+          h('button', { class: 'small', onclick: () => cardToIcon(stage, l, 'icon') }, 'Bare icon')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid3', 'badge') }, 'All → 3-Col Grid'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid2', 'badge') }, 'All → 2-Col')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'row', 'badge') }, 'All → Row'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'circle', 'badge') }, 'All → Circle'))));
   } else if (l.type === 'scroll') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Indicator'),
       color('Thumb', () => l.color, upd('color'), 'color'),
@@ -1634,17 +1760,25 @@ function layerProps(stage, l) {
       color('Accent', () => l.color3, upd('color3'), 'color3')), text('Digits'));
   } else if (l.type === 'btn') {
     const lk = l.look || 'filled';
-    const isIcon = lk === 'icon' || lk === 'badge';
-    groups.push(h('div', { class: 'group' }, h('h3', {}, isIcon ? 'Icon' : 'Button'),
+    const isIcon = lk === 'icon' || lk === 'badge' || lk === 'square';
+    groups.push(h('div', { class: 'group' }, h('h3', {}, isIcon ? 'Icon Button' : 'Button'),
       choice('Action', l.what, BTN_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),
       choice('Style', lk, BTN_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
       !isIcon ? words('Label', 'text') : null,
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
       scale(isIcon ? 'Scale' : 'Size'),
-      !isIcon ? slider('Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: 466, unit: 'px', key: 'span' }) : null,
-      lk !== 'icon' ? color(lk === 'badge' ? 'Tile fill' : 'Fill', () => l.color, upd('color'), 'color') : null,
+      lk !== 'icon' ? slider(isIcon ? 'Tile size (0 = auto)' : 'Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: isIcon ? 240 : 466, unit: 'px', key: 'span' }) : null,
+      lk !== 'icon' ? color(isIcon ? 'Circle / tile' : 'Fill', () => l.color, upd('color'), 'color') : null,
       color(isIcon ? 'Icon color' : 'Label & icon', () => l.color2, upd('color2'), 'color2'),
-      lk === 'tonal' ? color('Outline', () => l.color3, upd('color3'), 'color3') : null), text(isIcon ? 'Icon size' : 'Text'));
+      lk === 'tonal' ? color('Outline', () => l.color3, upd('color3'), 'color3') : null),
+      h('div', { class: 'group' }, h('h3', {}, 'Arrange Icons on Screen'),
+        h('div', { class: 'row' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid3') }, '3-Col Grid'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'grid2') }, '2-Col Grid')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'row') }, 'Row'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, scr, 'circle') }, 'Circle Ring'))),
+      text(isIcon ? 'Icon size' : 'Text'));
   } else if (l.type === 'gauge') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Arc gauge'),
       choice('Metric', l.what, GAUGE_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),
@@ -1899,6 +2033,17 @@ function screenProps(stage, s) {
     face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
     !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
+    s.layers.some((l) => l.type === 'card' || l.type === 'devcard' || l.type === 'btn')
+      ? h('div', { class: 'group' }, h('h3', {}, s.layers.some((l) => l.type === 'card' || l.type === 'devcard') ? 'Cards → Icon Buttons' : 'Arrange Icon Buttons'),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary small', onclick: () => arrangeIcons(stage, s, 'grid3', 'badge') }, '3-Col Circles'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid2', 'badge') }, '2-Col Circles')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'row', 'badge') }, 'Icon Row'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'circle', 'badge') }, 'Circle Ring')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid3', 'square') }, '3-Col Squares'),
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid3', 'icon') }, '3-Col Bare'))) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,
     s.layers.some((l) => l.type === 'video') ? clipsGroup(h, ICON) : null,
     s.layers.some((l) => l.type === 'video') ? streamGroup(h, ICON) : null,

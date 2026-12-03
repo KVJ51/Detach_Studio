@@ -9,7 +9,7 @@ import {
 import { ROUND } from './screen.js';
 import {
   ICON, SCREEN_CARDS, SHELVES, SHADES, placesOf, fits, IN_GALLERY,
-  toGallery, toGames, toHomeFace, addScreen, makeHome,
+  toGallery, toGames, toHomeFace, addScreen, makeHome, arrangeIcons,
 } from './panels.js';
 import { TW, TH, BOARD } from './screen.js';
 
@@ -484,6 +484,31 @@ export function initDock(stage) {
       row.appendChild(b);
     }
     p.appendChild(row);
+    const scr = activeScreen();
+    const hasArrange = scr && scr.layers.some((q) => q.type === 'card' || q.type === 'devcard' || q.type === 'btn');
+    const hArr = document.createElement('div');
+    hArr.className = 'dk-hd';
+    hArr.textContent = scr?.layers.some((q) => q.type === 'card' || q.type === 'devcard') ? 'Cards → Icon Buttons & Arrange' : 'Arrange Icon Buttons';
+    p.appendChild(hArr);
+    const arrRow = document.createElement('div');
+    arrRow.className = 'dk-acts';
+    for (const [lbl, mode, st] of [
+      ['3-Col Grid', 'grid3', 'badge'],
+      ['2-Col Grid', 'grid2', 'badge'],
+      ['Icon Row', 'row', 'badge'],
+      ['Circle Ring', 'circle', 'badge'],
+      ['Square Grid', 'grid3', 'square'],
+      ['Bare Icons', 'grid3', 'icon'],
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dk-pill';
+      b.textContent = lbl;
+      b.disabled = !hasArrange;
+      b.onclick = () => { closeMenu(); arrangeIcons(stage, scr, mode, st); };
+      arrRow.appendChild(b);
+    }
+    p.appendChild(arrRow);
     const h2 = document.createElement('div');
     h2.className = 'dk-hd';
     h2.textContent = 'Apply curated watch face';

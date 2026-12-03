@@ -262,21 +262,23 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
     if (L.font) pmx_text(P->it[n++], *L.font, P->t0, P->m0, 2, x1 - bw - 6 * k, by, k, L.color2, a, on, v);
   } else if (L.kind == FL_BTN) {
     const float p = halo_clamp01(P->press.s.x), k = L.k, pr_sc = 1.0f - 0.06f * p, sc = pr_sc * k;
-    const int style = constrain((int)lroundf(L.p3), 0, 3);  // 0 filled, 1 tonal, 2 bare icon, 3 icon tile
+    const int style = constrain((int)lroundf(L.p3), 0, 4);  // 0 filled, 1 tonal, 2 bare icon, 3 circle icon, 4 square icon
     const char *icon = (L.icon && *L.icon) ? L.icon : nullptr;
     if (style >= 2 && icon) {
       const float icw0 = L.font2 ? halo_text_width(*L.font2, icon) : 20.0f;
       const float ich0 = L.font2 ? (float)L.font2->line : 22.0f;
-      const float side = fmaxf(28.0f, fmaxf(icw0, ich0) + (style == 3 ? 16.0f : 8.0f)) * k;
+      const float base_side = L.p >= 20 ? L.p : fmaxf(style == 2 ? 28.0f : 38.0f, fmaxf(icw0, ich0) + (style >= 3 ? 18.0f : 8.0f));
+      const float side = fminf((float)HALO_W - 8.0f, base_side * k);
       P->x = bx, P->y = by, P->w = side, P->h = side;
       if (!P->mids_ok) {
         P->mids_ok = true;
         P->m1 = L.font2 ? halo_text_mid(*L.font2, icon) : 0;
       }
       const HaloItem *on = nullptr;
-      if (style == 3) {
+      if (style >= 3) {
         HaloItem &bg = P->it[n++];
-        bg.kind = HI_RRECT, bg.x = bx, bg.y = by, bg.w = side * pr_sc, bg.h = side * pr_sc, bg.r = side * 0.26f * pr_sc;
+        bg.kind = HI_RRECT, bg.x = bx, bg.y = by, bg.w = side * pr_sc, bg.h = side * pr_sc;
+        bg.r = style == 3 ? side * 0.5f * pr_sc : side * 0.26f * pr_sc;
         bg.scale = 1, bg.color = L.color, bg.alpha = a, bg.on_black = true, bg.on = nullptr;
         halo_view_commit(bg, v);
         on = &bg;
