@@ -216,12 +216,7 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
   int n = 0;
 
   if (L.kind == FL_STATUS) {
-    const HaloBattery b =
-#ifdef __EMSCRIPTEN__
-        {true, true, true, true, 89, 4120, 5050, 4970, 384};
-#else
-        halo_battery();
-#endif
+    const HaloBattery b = halo_battery();
     const bool bare = L.p2 >= 0.5f;
     const bool wifi_on =
 #ifdef __EMSCRIPTEN__
@@ -247,7 +242,8 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
     if (L.font2) {
       pmx_text(P->it[n++], *L.font2, "\xEF\x87\xAB", P->m1, 1, x0 + 6 * k, by, k,
                wifi_on ? L.color3 : pmx_mix(L.color2, L.color, 0.5f), a, on, v);
-      if (b.charging) pmx_text(P->it[n++], *L.font2, "\xEF\x83\xA7", P->m1, 1, x0 + 22 * k, by, 0.92f * k, 0xFFD54F, a, on, v);
+      pmx_text(P->it[n++], *L.font2, "\xEF\x83\xA7", P->m1, 1, x0 + 22 * k, by, 0.92f * k, 0xFFD54F,
+               b.charging ? a : 0, on, v);
     }
     const float bw = 20.0f * k, bh = 9.0f * k, brx = x1 - bw / 2;
     HaloItem &b_trk = P->it[n++];
@@ -324,12 +320,7 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
     float frac = 0;
     const char *def_lbl = "BAT";
     if (what == PMX_G_BAT) {
-      const HaloBattery b =
-#ifdef __EMSCRIPTEN__
-          {true, true, true, true, 89, 4120, 5050, 4970, 384};
-#else
-          halo_battery();
-#endif
+      const HaloBattery b = halo_battery();
       const int pct = (b.ok && b.present && b.percent >= 0) ? b.percent : 89;
       frac = pct / 100.0f;
       snprintf(P->t0, sizeof P->t0, "%d%%", pct);

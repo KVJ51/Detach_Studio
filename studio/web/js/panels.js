@@ -13,6 +13,7 @@ import {
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS,
   STATUS_LOOKS, BTN_WHATS, BTN_LOOKS, GAUGE_WHATS, CUSTOM_FACES, DETACH_APPS, TEXT_FONTS, TEXT_ALIGNS, SHAPE_LOOKS,
+  copyLayer, pasteLayer, hasClipboard, autoLinkScreens,
 } from './state.js';
 import { thumb } from './previews.js';
 import { openWifi, needWifi } from './wifi.js';
@@ -150,6 +151,9 @@ export const ICON = {
   pen: '<svg viewBox="0 0 16 16"><path d="M3 13h2.3l6.9-6.9-2.3-2.3L3 10.7zM8.6 4.8l2.5 2.5"/></svg>',
   saved: '<svg viewBox="0 0 16 16"><path d="M4.5 2.5h7v11L8 10.8l-3.5 2.7z"/></svg>',
   info: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.4v3.4"/><circle cx="8" cy="5.1" r=".55" fill="currentColor" stroke="none"/></svg>',
+  copy: '<svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3.5 11H3a1.5 1.5 0 0 1-1.5-1.5V3A1.5 1.5 0 0 1 3 1.5h6.5A1.5 1.5 0 0 1 11 3v.5"/></svg>',
+  cut: '<svg viewBox="0 0 16 16"><circle cx="4.5" cy="11.5" r="2"/><circle cx="11.5" cy="11.5" r="2"/><path d="M6 10l5.5-7M10 10L4.5 3"/></svg>',
+  paste: '<svg viewBox="0 0 16 16"><path d="M5.5 3H3.8a1.3 1.3 0 0 0-1.3 1.3v9.2a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3V4.3A1.3 1.3 0 0 0 12.2 3h-1.7"/><rect x="5.5" y="1.5" width="5" height="2.8" rx="1"/></svg>',
 };
 // Wi-Fi's strength: n of its 3 arcs lit (the board's dBm: -60 and up — 3, -75 and up — 2)
 const signal = (rssi) => {
@@ -429,9 +433,22 @@ export function initSplit() {
   place();
 }
 
+function makeShelfDrag(b, payload) {
+  b.draggable = true;
+  b.addEventListener('dragstart', (e) => {
+    e.dataTransfer.setData('text/x-popka-dock', JSON.stringify(payload));
+    if (payload.mode === 'kind') e.dataTransfer.setData('text/x-popka-kind', payload.key);
+    e.dataTransfer.effectAllowed = 'copy';
+    // the menu over the field steps aside: see-through, the drop lands on the screen under it too
+    setTimeout(() => b.closest('.shelf')?.classList.add('dragging'));
+  });
+  b.addEventListener('dragend', () => document.querySelector('#shelf-box .shelf')?.classList.remove('dragging'));
+  return b;
+}
+
 function elementCard(stage, kind) {
   const d = KINDS[kind];
-  const b = h('button', { class: 'tool', draggable: 'true', title: `${d.name} — ${d.sub}. Drag onto a screen, or click: onto the active one, at its place on HaloWatch` },
+  const b = h('button', { class: 'tool', title: `${d.name} — ${d.sub}. Drag onto a screen, or click: onto the active one, at its place on HaloWatch` },
     thumb('kind:' + kind, ICON[kind], apart(kind === 'dots' ? [['stnum', { hidden: true }], ['dots', null]] : [[kind, null]]),
       kind === 'stars'), d.name);  // (the dots show on a screen with pages: a hidden part of the Steps screen gives two)
   b.addEventListener('click', () => {
@@ -439,14 +456,7 @@ function elementCard(stage, kind) {
     const s = RADIO_PARTS.has(kind) && !isRadio(activeScreen()) ? screens().find(isRadio) : activeScreen();
     if (s) stage.add(kind, s);
   });
-  b.addEventListener('dragstart', (e) => {
-    e.dataTransfer.setData('text/x-popka-kind', kind);
-    e.dataTransfer.effectAllowed = 'copy';
-    // the menu over the field steps aside: see-through, the drop lands on the screen under it too
-    setTimeout(() => b.closest('.shelf')?.classList.add('dragging'));
-  });
-  b.addEventListener('dragend', () => document.querySelector('#shelf-box .shelf')?.classList.remove('dragging'));  // (it stays open)
-  return b;
+  return makeShelfDrag(b, { mode: 'kind', key: kind });
 }
 
 // What goes into a list goes into a gallery — the screen being edited if it is one, else the gallery (the swipe up's);
@@ -510,7 +520,7 @@ function presetCard(stage, key) {
     change(() => { s.layers.push(...ls), shifts(); }, { structure: true });
     select({ type: 'layer', id: ls[ls.length - 1].id });
   });
-  return b;
+  return makeShelfDrag(b, { mode: 'preset', key });
 }
 
 // A look of the quick settings panel: its picture — the panel open over a home's date and clock; a click puts it on
@@ -526,7 +536,7 @@ function shadeCard(stage, key) {
     if (l !== was) change(() => { s.layers = s.layers.filter((o) => o.type !== 'shade'), s.layers.push(l); }, { structure: true });
     select({ type: 'layer', id: l.id });
   });
-  return b;
+  return makeShelfDrag(b, { mode: 'shade', key });
 }
 
 // Who sent an app (its kind's "by"): "by <name>" under a shelf's tile — the name opens their GitHub (not the tile's click)
@@ -545,7 +555,7 @@ function sectionCard(stage, kind) {
       apart(sectionParts(kind).map(sectionPart)), true),
     SECTIONS[kind].tile || SECTIONS[kind].text, by ? byLine(by) : null);
   b.addEventListener('click', () => { KINDS[kind]?.game ? toGames(stage, kind) : toGallery(stage, kind); });
-  return b;
+  return makeShelfDrag(b, { mode: 'section', key: kind });
 }
 
 function screenCard(stage, key, i) {
@@ -557,7 +567,7 @@ function screenCard(stage, key, i) {
     if (face) toHomeFace(stage, c.kind);
     else stage.focus(addScreen(stage, null, c.kind));
   });
-  return b;
+  return makeShelfDrag(b, { mode: 'screen', key });
 }
 
 // A whole face from Faces becomes THE watch face (the home: the first screen) in place of the one before: the
@@ -942,6 +952,7 @@ export function addScreen(stage, linkFrom, kind = 'empty', opts = {}) {
     const from = linkFrom && layerById(linkFrom);
     if (from) from.tap = { to: s.id, fx: TAPS.has(from.type) ? 'a16' : 'fade' };
     if (main) p.main = s.id;
+    autoLinkScreens(p);
   }, { structure: true });
   if (kind === 'weather') saved.note = `${s.name}: HaloWatch's Weather screen` + (linkFrom ? ` · ${layerById(linkFrom).name} on ${home().name} opens it` : '');
   if (kind === 'face') saved.note = `${s.name}: HaloWatch's watch face on a screen of its own (the home is ${home().name})`;
@@ -1453,20 +1464,25 @@ const newChoices = (l) => [[NEW, '+ New screen'], ...(TAPS.has(l.type) ? [[NEW_L
 let refreshers = [];
 let shownFor;
 
-// The panel's head: an icon, the name (an element or text) and what it is; right — on the right: {title, fn} — a trash
-// button that deletes it, or an element (a function's switch)
+// The panel's head: an icon, the name (an element or text) and what it is; right — on the right: {title, fn}, an array of
+// action buttons [{title, icon, cls, fn}], or an element (a function's switch)
 function head(icon, title, kind, right) {
+  const actBtn = (a) => h('button', {
+    class: 'icon-btn' + (a.cls ? ' ' + a.cls : ''), title: a.title, 'aria-label': a.title, html: a.icon || ICON.trash, onclick: a.fn,
+  });
+  const tail = Array.isArray(right) ? right.filter(Boolean).map(actBtn)
+    : right instanceof Element ? [right]
+      : right ? [actBtn({ cls: 'del', ...right })] : [];
   return h('div', { class: 'props-head' },
     icon ? h('div', { class: 'layer-icon', html: icon }) : null,
     h('div', { class: 'props-name' }, typeof title === 'string' ? h('div', { class: 'props-title' }, title) : title,
       kind instanceof Element ? kind : kind ? h('div', { class: 'props-kind' }, kind) : null),
-    right instanceof Element ? right
-      : right ? h('button', { class: 'icon-btn del', title: right.title, 'aria-label': right.title, html: ICON.trash, onclick: right.fn }) : null);
+    ...tail);
 }
 
 // Built anew when the selection changes; otherwise only its values are refreshed (typing keeps the focus)
 export function renderProps(stage, force = false) {
-  const key = JSON.stringify(state.sel);
+  const key = JSON.stringify(state.sel) + '|' + hasClipboard();
   if (!force && key === shownFor) return refreshers.forEach((f) => f());
   shownFor = key;
   refreshers = [];
@@ -1494,7 +1510,11 @@ function layerProps(stage, l) {
   // (an app someone sent: "Community · by <name>", the name — a link to their GitHub, as a community board's mark)
   const kindLine = d.by ? h('div', { class: 'props-kind' }, 'Community · by ', h('a', { href: d.by.url, target: '_blank', rel: 'noopener' }, d.by.name))
     : `${d.name} · ${scr.name}`;
-  const groups = [head(ICON[l.type], title, kindLine, { title: 'Delete', fn: () => remove(l.id) })];
+  const groups = [head(ICON[l.type], title, kindLine, [
+    { title: 'Copy element (⌘C)', icon: ICON.copy, fn: () => { if (copyLayer(l.id)) saved.note = `${l.name}: copied — paste anywhere with ⌘V or right-click`; } },
+    hasClipboard() ? { title: 'Paste clipboard onto this screen (⌘V)', icon: ICON.paste, fn: () => pasteLayer(stage, scr) } : null,
+    { title: 'Delete', icon: ICON.trash, cls: 'del', fn: () => remove(l.id) },
+  ])];
   if (canLink(l) && !RADIO_LINKED.has(l.type)) groups.push(onTap(stage, l));  // (the Radio's: set by what it opens)
   if (LISTED.has(l.type)) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Position', listOrder(l, scr))));
@@ -1736,7 +1756,9 @@ function layerProps(stage, l) {
   } else if (l.type === 'shade') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Panel'),
       SHADE_LOOKS.length > 1 ? choice('Look', l.look, SHADE_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })) : null,
-      color('Accent', () => l.color, upd('color'), 'color')));
+      color('Accent', () => l.color, upd('color'), 'color')),
+      h('div', { class: 'group' }, h('h3', {}, 'Customize Shade Elements'),
+        h('button', { class: 'small', onclick: () => stage.focus(addScreen(stage, null, 'appShade')) }, 'Create Editable Shade Page')));
   } else if (l.type === 'devcard') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'),
       choice('Shows', l.what, DEVS, (v) => change(() => { l.what = v; }, { structure: true })), words('Label', 'text'),
@@ -2051,8 +2073,10 @@ function screenProps(stage, s) {
   name.addEventListener('change', () => emit('structure'));
   name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
   return [
-    head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen',
-      face ? null : { title: 'Delete the screen', fn: () => removeScreen(s.id) }),
+    head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen', [
+      hasClipboard() ? { title: 'Paste clipboard here (⌘V)', icon: ICON.paste, fn: () => pasteLayer(stage, s) } : null,
+      face ? null : { title: 'Delete the screen', icon: ICON.trash, cls: 'del', fn: () => removeScreen(s.id) },
+    ]),
     face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
     !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
@@ -2066,7 +2090,13 @@ function screenProps(stage, s) {
           h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'circle', 'badge') }, 'Circle Ring')),
         h('div', { class: 'row', style: 'margin-top:6px' },
           h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid3', 'square') }, '3-Col Squares'),
-          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid3', 'icon') }, '3-Col Bare'))) : null,
+          h('button', { class: 'small', onclick: () => arrangeIcons(stage, s, 'grid3', 'icon') }, '3-Col Bare')),
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'small', onclick: () => {
+            let count = 0;
+            change((proj) => { count = autoLinkScreens(proj); }, { structure: true });
+            saved.note = count ? `Linked ${count} matching button${count === 1 ? '' : 's'}` : 'All matching buttons already linked';
+          } }, 'Auto-Link Matching Screens'))) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,
     s.layers.some((l) => l.type === 'video') ? clipsGroup(h, ICON) : null,
     s.layers.some((l) => l.type === 'video') ? streamGroup(h, ICON) : null,

@@ -5,11 +5,12 @@ import {
   state, activeScreen, selected, select, change, newLayer, KIND_INDEX, allowedOn,
   TEXT_FONTS, SHAPE_LOOKS, CUSTOM_FACES, KINDS, screens, screenOf, FACE_PRESETS,
   ICONS as FA_ICONS, RADIO_PARTS, isRadio, home,
+  copyLayer, pasteLayer, hasClipboard, autoLinkScreens, sync as saved,
 } from './state.js';
 import { ROUND } from './screen.js';
 import {
   ICON, SCREEN_CARDS, SHELVES, SHADES, placesOf, fits, IN_GALLERY,
-  toGallery, toGames, toHomeFace, addScreen, makeHome, arrangeIcons,
+  toGallery, toGames, toHomeFace, addScreen, makeHome, arrangeIcons, remove,
 } from './panels.js';
 import { TW, TH, BOARD } from './screen.js';
 
@@ -514,6 +515,31 @@ export function initDock(stage) {
       arrRow.appendChild(b);
     }
     p.appendChild(arrRow);
+    const hClip = document.createElement('div');
+    hClip.className = 'dk-hd';
+    hClip.textContent = 'Clipboard & Smart Linking';
+    p.appendChild(hClip);
+    const clipRow = document.createElement('div');
+    clipRow.className = 'dk-acts';
+    for (const [lbl, dis, fn] of [
+      ['Copy (⌘C)', !l, () => { if (copyLayer(l.id)) saved.note = `${l.name}: copied — paste anywhere with ⌘V or right-click`; }],
+      ['Cut (⌘X)', !l, () => { if (copyLayer(l.id)) { const nm = l.name; remove(l.id); saved.note = `${nm}: cut — paste anywhere with ⌘V`; } }],
+      ['Paste (⌘V)', !hasClipboard(), () => { const dst = activeScreen(), [px, py] = stage.pointerSpot(dst); pasteLayer(stage, dst, px, py); }],
+      ['Auto-Link Apps', false, () => {
+        let count = 0;
+        change((proj) => { count = autoLinkScreens(proj); }, { structure: true });
+        saved.note = count ? `Linked ${count} app button${count === 1 ? '' : 's'} to matching screens` : 'All matching app buttons are already linked';
+      }],
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dk-pill';
+      b.textContent = lbl;
+      b.disabled = !!dis;
+      b.onclick = () => { closeMenu(); fn(); };
+      clipRow.appendChild(b);
+    }
+    p.appendChild(clipRow);
     const h2 = document.createElement('div');
     h2.className = 'dk-hd';
     h2.textContent = 'Apply curated watch face';

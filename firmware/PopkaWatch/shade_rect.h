@@ -210,11 +210,17 @@ static void sh_circle(float cx, float cy, float r, uint32_t c, float a = 1) {
   sh_commit(it);
 }
 // Text: x by align (0 — left edge, 1 — middle, 2 — right edge), y — the middle of its letters (mid: the font's)
-static void sh_text(const HaloFont &f, float mid, const char *s, float x, float y, uint32_t c, int align = 0, float a = 1) {
+static void sh_text(const HaloFont &f, float mid, const char *s, float x, float y, uint32_t c, int align = 0, float a = 1,
+                    float sc = 1, float max_w = 0) {
   HaloItem *it = sh_take();
   if (!it) return;
+  if (max_w > 0 && s && *s) {
+    const float w = halo_text_width(f, s) * sc;
+    if (w > max_w) sc *= fmaxf(0.56f, max_w / w);
+  }
   it->kind = HI_TEXT, it->font = &f, it->text = s, it->align = align, it->color = c, it->alpha = s && *s ? a : 0;
-  it->x = x, it->y = y + f.line / 2.0f - mid;
+  it->scale = sc;
+  it->x = x, it->y = y + (f.line / 2.0f - mid) * sc;
   sh_commit(it);
 }
 static int sh_ic_index(const char *g) {  // a glyph's place in sh_mid_ic (-1 — not measured)
@@ -234,11 +240,11 @@ static void sh_sun(float cx, float cy, float k, uint32_t c, float a = 1) {
   static const float DX[8] = {0, 0.7071f, 1, 0.7071f, 0, -0.7071f, -1, -0.7071f}, DY[8] = {-1, -0.7071f, 0, 0.7071f, 1, 0.7071f, 0, -0.7071f};
   for (int i = 0; i < 8; i++) sh_circle(cx + DX[i] * 10.5f * k, cy + DY[i] * 10.5f * k, 1.9f * k, c, a);
 }
-static void sh_icon(const char *g, float cx, float cy, uint32_t c, float a = 1, const HaloFont &f = gl_sh_ic26) {
-  if (g == SH_IC_SUN || g == SH_WX_IC[1] || g == SI_ICON[SI_DISPLAY]) return sh_sun(cx, cy, RK(&f == &gl_sh_ic44 ? 1.6f : 1.0f), c, a);
+static void sh_icon(const char *g, float cx, float cy, uint32_t c, float a = 1, const HaloFont &f = gl_sh_ic26, float sc = 1) {
+  if (g == SH_IC_SUN || g == SH_WX_IC[1] || g == SI_ICON[SI_DISPLAY]) return sh_sun(cx, cy, RK(&f == &gl_sh_ic44 ? 1.6f : 1.0f) * sc, c, a);
   const int k = &f == &gl_sh_ic26 ? sh_ic_index(g) : -1;
   const float mid = k >= 0 ? sh_mid_ic[k] : halo_text_mid(f, g);
-  sh_text(f, mid, g, cx, cy, c, 1, a);
+  sh_text(f, mid, g, cx, cy, c, 1, a, sc);
 }
 static void sh_hit(float x0, float y0, float x1, float y1, uint8_t what, bool live) {
   if (live && sh_hit_n < (int)(sizeof(sh_hits) / sizeof(sh_hits[0]))) {
@@ -309,15 +315,19 @@ static void sh_tile(uint8_t what, int kind, float x, float y, float w, float h, 
   if (kind >= 2) {
     sh_icon(SI_ICON[what], x + w / 2, y + h / 2, fg);
   } else {
-    const float c = kind == 0 ? RK(52) : RK(44), m = kind == 0 ? RK(20) : RK(13), cx = x + m + c / 2, cy = y + h / 2;
+    const bool narrow = HALO_W <= 260 && w <= 125;
+    const float c = kind == 0 ? RK(52) : narrow ? RK(34) : RK(44);
+    const float m = kind == 0 ? RK(20) : narrow ? RK(9) : RK(13), cx = x + m + c / 2, cy = y + h / 2;
     sh_circle(cx, cy, c / 2, sh_mix(0x383C40, sh_mix(acc, 0x000000, 0.09f), k));
-    sh_icon(SI_ICON[what], cx, cy, fg);
+    sh_icon(SI_ICON[what], cx, cy, fg, 1, gl_sh_ic26, narrow ? 0.80f : 1.0f);
     const char *sub = sh_sub(what);
-    const float tx = x + m + c + RK(14);
+    const float tx = x + m + c + (narrow ? RK(8) : RK(14));
+    const float max_w = narrow ? fmaxf(20.0f, x + w - tx - 6.0f) : 0;
+    const float tsc = narrow ? 0.92f : 1.0f;
     const HaloFont &f1 = kind == 0 ? gl_sh_t22 : gl_sh_t20, &f2 = kind == 0 ? gl_sh_t18 : gl_sh_t16;
     const float m1 = kind == 0 ? sh_mid_t22 : sh_mid_t20, m2 = kind == 0 ? sh_mid_t18 : sh_mid_t16;
-    sh_text(f1, m1, SI_LABEL[what], tx, *sub ? cy - (kind == 0 ? RK(11) : RK(10)) : cy, fg);
-    sh_text(f2, m2, sub, tx, cy + (kind == 0 ? RK(15) : RK(13)), sh_mix(fg, bg, 0.3f));
+    sh_text(f1, m1, SI_LABEL[what], tx, *sub ? cy - (kind == 0 ? RK(11) : RK(10)) : cy, fg, 0, 1, tsc, max_w);
+    sh_text(f2, m2, sub, tx, cy + (kind == 0 ? RK(15) : RK(13)), sh_mix(fg, bg, 0.3f), 0, 1, tsc, max_w);
   }
   sh_hit(x, y, x + w, y + h, what, live);
 }
@@ -383,11 +393,12 @@ static float sh_music_prog() {
 static void sh_status(float right, float cy) {  // the weather and Wi-Fi at the top right
   const WxDay d = wx_day(0);
   wx_deg(sh_temp, sizeof(sh_temp), d.now);
+  const float sc = HALO_W <= 260 ? 0.80f : 1.0f;
   float x = right;
-  if (sh_wifi) sh_icon(SI_ICON[SI_WIFI], x - RK(15), cy, SH_TEXT), x -= RK(30 + 22);
-  sh_text(gl_sh_n32, sh_mid_n32, sh_temp, x, cy, SH_TEXT, 2);
-  x -= halo_text_width(gl_sh_n32, sh_temp) + RK(10);
-  sh_icon(SH_WX_IC[d.kind & 3], x - RK(16), cy, (d.kind & 3) == 1 ? 0xFFC94D : 0xE8E8EC);
+  if (sh_wifi) sh_icon(SI_ICON[SI_WIFI], x - RK(15) * sc, cy, SH_TEXT, 1, gl_sh_ic26, sc), x -= RK(HALO_W <= 260 ? 40 : 52) * sc;
+  sh_text(gl_sh_n32, sh_mid_n32, sh_temp, x, cy, SH_TEXT, 2, 1, sc);
+  x -= halo_text_width(gl_sh_n32, sh_temp) * sc + RK(10) * sc;
+  sh_icon(SH_WX_IC[d.kind & 3], x - RK(16) * sc, cy, (d.kind & 3) == 1 ? 0xFFC94D : 0xE8E8EC, 1, gl_sh_ic26, sc);
 }
 
 static void sh_full(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool live, bool all) {
@@ -397,10 +408,10 @@ static void sh_full(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool l
     const bool tiny = HALO_H <= 320;
     const float M = tiny ? 10 : 14, ty = -(1 - p) * 40, a = sh_seg(p, 0.08f, 0.6f), g = tiny ? 8 : 10, w2 = (HALO_W - 2 * M - g) / 2;
     sh_group(0, ty, 1, 0, 0, a);
-    sh_text(gl_sh_n64, sh_mid_n64, fc_time, M, tiny ? 28 : 36, SH_TEXT);
-    sh_text(gl_sh_t22, sh_mid_t22, HALO_W >= HALO_H ? sh_date_l : sh_date_s, M + 2, tiny ? 58 : 72, SH_DATE);
+    sh_text(gl_sh_n64, sh_mid_n64, fc_time, M, tiny ? 26 : 36, SH_TEXT, 0, 1, HALO_W <= 260 ? 0.82f : 1.0f);
+    sh_text(gl_sh_t22, sh_mid_t22, HALO_W >= HALO_H ? sh_date_l : sh_date_s, M + 2, tiny ? 58 : 72, SH_DATE, 0, 1, 1.0f, HALO_W - 2 * M - 4);
     const bool gear = sh_app_screen(SI_DISPLAY) >= 0;  // (Settings in this project: its button at the top right)
-    sh_status(HALO_W - M - (gear ? (tiny ? 38 : 50) : 0), tiny ? 28 : 36);
+    sh_status(HALO_W - M - (gear ? (HALO_W <= 260 ? 36 : (tiny ? 38 : 50)) : 0), tiny ? 26 : 36);
     if (gear) sh_tile(SI_GEAR, 3, HALO_W - M - (tiny ? 32 : 40), tiny ? 12 : 16, tiny ? 32 : 40, tiny ? 32 : 40, acc, on_acc, live);
     sh_slider_put(SL_BRIGHT, M, tiny ? 78 : 96, HALO_W - 2 * M, tiny ? 38 : 44, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
     static const uint8_t SW[4] = {SI_WIFI, SI_AOD, SI_LOCK, SI_OFF};

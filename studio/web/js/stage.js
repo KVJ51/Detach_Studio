@@ -25,7 +25,7 @@ import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
   activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
-  FACE_PRESETS, ICONS,
+  FACE_PRESETS, ICONS, copyLayer, pasteLayer, hasClipboard, sync as saved,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
 import { BOARD, TW, TH, CX, CY, ROUND } from './screen.js';
@@ -108,6 +108,10 @@ export class Stage {
     this.penPts = null;    // { sid, pts: [[x, y], ...], cur: [x, y] }
     this.notesHook = null;
     this.toolHook = null;
+    this.onRemove = null;
+    this.onDuplicate = null;
+    this.lastMouse = null;
+    this.ctxMenu = null;
     this.bind();
     on(() => { this.rev++; });  // (anything changed — the project, the selection, the mode: the overlay draws again)
     this.rev = 0;
@@ -727,8 +731,9 @@ export class Stage {
   // ---------- Mouse ----------
   bind() {
     const vp = this.viewport;
-    vp.addEventListener('pointerdown', (e) => this.down(e));
+    vp.addEventListener('pointerdown', (e) => { this.closeContextMenu(); this.down(e); });
     vp.addEventListener('pointermove', (e) => this.move(e));
+    vp.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     const up = (e) => this.up(e);
     vp.addEventListener('pointerup', up);
     vp.addEventListener('pointercancel', up);
@@ -959,11 +964,100 @@ export class Stage {
     return null;
   }
 
+  screenAtPointer() {
+    return this.lastMouse ? this.tileAt(this.lastMouse.mx, this.lastMouse.my) : null;
+  }
+
+  pointerSpot(targetScreen = activeScreen()) {
+    if (!this.lastMouse || !targetScreen) return [undefined, undefined];
+    const s = this.tileAt(this.lastMouse.mx, this.lastMouse.my);
+    if (s !== targetScreen) return [undefined, undefined];
+    const [px, py] = this.inScreen(s, this.lastMouse.mx, this.lastMouse.my);
+    return [Math.round(px), Math.round(py)];
+  }
+
+  closeContextMenu() {
+    if (!this.ctxMenu) return;
+    this.ctxMenu.remove();
+    this.ctxMenu = null;
+    if (this._ctxClose) {
+      window.removeEventListener('pointerdown', this._ctxClose, true);
+      this._ctxClose = null;
+    }
+  }
+
+  onContextMenu(e) {
+    if (state.mode === 'try') return;
+    e.preventDefault();
+    this.closeContextMenu();
+    const [mx, my] = this.toMap(e);
+    this.lastMouse = { mx, my };
+    const s = this.tileAt(mx, my);
+    const inS = s ? this.inScreen(s, mx, my) : null;
+    const l = s ? this.hitLayer(s, inS[0], inS[1], inS[2]) : null;
+    if (l) select({ type: 'layer', id: l.id });
+    else if (s) select({ type: 'screen', id: s.id, page: inS[2] });
+    const actions = [];
+    if (l) {
+      actions.push(['Copy', '⌘C', () => { if (copyLayer(l.id)) saved.note = `${l.name}: copied`; }]);
+      actions.push(['Cut', '⌘X', () => { if (copyLayer(l.id)) { const nm = l.name; this.onRemove?.(l.id); saved.note = `${nm}: cut`; } }]);
+      actions.push(['Duplicate', '⌘D', () => this.onDuplicate?.(l.id)]);
+    }
+    if (hasClipboard() && s) {
+      actions.push(['Paste Here', '⌘V', () => {
+        const pasted = pasteLayer(this, s, inS[0], inS[1]);
+        if (pasted) saved.note = `${pasted.name}: pasted onto ${s.name}`;
+      }]);
+    }
+    if (l && !LISTED.has(l.type) && !KINDS[l.type]?.fixed) {
+      if (actions.length) actions.push('sep');
+      actions.push(['Bring to Front', '', () => change((p) => {
+        const scr = p.screens.find((q) => q.id === s.id);
+        const idx = scr?.layers.findIndex((q) => q.id === l.id) ?? -1;
+        if (idx >= 0) scr.layers.push(...scr.layers.splice(idx, 1));
+      }, { structure: true })]);
+      actions.push(['Send to Back', '', () => change((p) => {
+        const scr = p.screens.find((q) => q.id === s.id);
+        const idx = scr?.layers.findIndex((q) => q.id === l.id) ?? -1;
+        if (idx > 0) scr.layers.unshift(...scr.layers.splice(idx, 1));
+      }, { structure: true })]);
+    }
+    if (l) {
+      if (actions.length) actions.push('sep');
+      actions.push(['Delete', '⌫', () => this.onRemove?.(l.id), true]);
+    }
+    if (!actions.length) return;
+    const menu = document.createElement('div');
+    menu.className = 'ctx-menu';
+    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 208, e.clientX))}px`;
+    menu.style.top = `${Math.max(8, Math.min(window.innerHeight - actions.length * 32 - 16, e.clientY))}px`;
+    for (const item of actions) {
+      if (item === 'sep') {
+        const sep = document.createElement('div');
+        sep.className = 'ctx-sep';
+        menu.appendChild(sep);
+        continue;
+      }
+      const [label, key, fn, del] = item;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctx-item' + (del ? ' del' : '');
+      btn.innerHTML = `<span>${label}</span>${key ? `<span class="ctx-k">${key}</span>` : ''}`;
+      btn.addEventListener('click', () => { this.closeContextMenu(); fn(); });
+      menu.appendChild(btn);
+    }
+    document.body.appendChild(menu);
+    this.ctxMenu = menu;
+    this._ctxClose = (ev) => { if (!ev.target.closest('.ctx-menu')) this.closeContextMenu(); };
+    window.addEventListener('pointerdown', this._ctxClose, true);
+  }
+
   down(e) {
     if (e.button !== 0 && e.button !== 1) return;
     this.viewport.setPointerCapture(e.pointerId);
     const r = this.viewport.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
     const [mx, my] = this.toMap(e);
+    this.lastMouse = { mx, my };
     const map = state.mode === 'map';
     const grab = { kind: 'pan', x0: e.clientX, y0: e.clientY, vx: state.view.x, vy: state.view.y, moved: false };
     // Middle mouse, Space held, or Hand tool: smooth pan in both Edit and Map modes
@@ -1060,6 +1154,7 @@ export class Stage {
   move(e) {
     const r = this.viewport.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
     const [mx, my] = this.toMap(e);
+    this.lastMouse = { mx, my };
     const d = this.drag;
     if (d) {
       if (d.kind === 'still') return;

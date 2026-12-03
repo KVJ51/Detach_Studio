@@ -356,6 +356,22 @@ export const DETACH_APPS = {
       ['btn', { name: 'Controls', text: '', icon: 'menu', what: 'link', look: 'badge', size: ks(20), span: ks(50), ...appLayerPos('btn', 0.77, 0.79), color: '#8AD6F0', color2: '#1B1B1F', linkTo: 'Controls' }],
     ],
   },
+  appShade: {
+    name: 'Quick Shade UI', title: 'Shade', icon: 'shade',
+    sub: 'Editable quick settings panel — drag, resize or style every control cleanly inside 240×280',
+    layers: () => [
+      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
+      ['clock', { name: 'Time', ...appLayerPos('clock', 0.25, 0.175), size: ks(36), weight: 700, look: 'sans', color: '#FFF8EE' }],
+      ['date', { name: 'Date', ...appLayerPos('date', 0.25, 0.275), size: ks(12), weight: 600, color: '#9DA5B4' }],
+      ['weather', { name: 'Weather Pill', pill: true, ...appLayerPos('weather', 0.74, 0.21), scale: 0.95, color: '#1C222B', color2: '#FFF8EE' }],
+      ['shape', { name: 'Brightness Track', look: 'pill', ...appLayerPos('shape', 0.5, 0.415), span: kx(208), span2: ky(32), color: '#242933', color2: '#3B4252' }],
+      ['btn', { name: 'Brightness', text: 'Brightness', icon: 'sun', what: 'link', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.5, 0.415), span: kx(204), color: '#2A3342', color2: '#FFD54F', color3: '#4A5B78', linkTo: 'Settings' }],
+      ['btn', { name: 'Wi-Fi', text: 'Wi-Fi', icon: 'wifi', what: 'link', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.28, 0.60), span: kx(98), color: '#1E334F', color2: '#8AB4F8', color3: '#3C6294', linkTo: 'Controls' }],
+      ['btn', { name: 'Always On', text: 'AOD', icon: 'moon', what: 'aod', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.72, 0.60), span: kx(98), color: '#242934', color2: '#C8CEDB', color3: '#454D5E' }],
+      ['btn', { name: 'Lock', text: 'Lock', icon: 'lock', what: 'lock', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.28, 0.77), span: kx(98), color: '#242934', color2: '#E0C7A8', color3: '#4C4339' }],
+      ['btn', { name: 'Sleep', text: 'Sleep', icon: 'pwr', what: 'sleep', look: 'tonal', size: ks(12), ...appLayerPos('btn', 0.72, 0.77), span: kx(98), color: '#2F2024', color2: '#FF8A80', color3: '#683D44' }],
+    ],
+  },
 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
@@ -1415,4 +1431,117 @@ export async function resetToDefault() {
   change((p) => { p.screens = fresh.screens; }, { structure: true });
   state.screen = home().id;
   select(null);
+}
+
+// ---------- Clipboard (Copy / Cut / Paste across any screen or coordinate) ----------
+let clipboard = null;
+export const hasClipboard = () => !!clipboard?.layer;
+
+export function copyLayer(id = selected()?.id) {
+  const l = id && layerById(id);
+  if (!l) return false;
+  clipboard = { layer: JSON.parse(JSON.stringify(l)), sourceScreenId: screenOf(id)?.id || null };
+  emit('select');
+  return true;
+}
+
+export function pasteLayer(stage, targetScreen = activeScreen(), x = undefined, y = undefined) {
+  if (!clipboard?.layer || !targetScreen) return null;
+  if (!allowedOn(clipboard.layer.type, targetScreen)) return null;
+  const copy = JSON.parse(JSON.stringify(clipboard.layer));
+  copy.id = nextId(copy.type, targetScreen);
+  if (!copy.name.endsWith(' copy')) copy.name = `${copy.name} copy`;
+  if (copy.tap && (!screenById(copy.tap.to) || copy.tap.to === targetScreen.id)) copy.tap = null;
+  const d = KINDS[copy.type];
+  if (x !== undefined && y !== undefined && !d?.fixed && !LISTED.has(copy.type)) {
+    const [bx, by] = stage?.base ? stage.base(copy) : [TW / 2, TH / 2];
+    copy.dx = Math.round(x - bx);
+    copy.dy = Math.round(y - by);
+  } else if (!d?.fixed && !LISTED.has(copy.type)) {
+    copy.dx = Math.round((copy.dx || 0) + 14);
+    copy.dy = Math.round((copy.dy || 0) + 14);
+  }
+  change((p) => {
+    const dst = p.screens.find((q) => q.id === targetScreen.id);
+    if (!dst) return;
+    if (LISTED.has(copy.type)) dst.layers.splice(listIndex(dst, listed(dst).length, copy.type), 0, copy);
+    else dst.layers.push(copy);
+  }, { structure: true });
+  select({ type: 'layer', id: copy.id });
+  return copy;
+}
+
+// ---------- Auto-link matching app buttons / cards to sibling screens ----------
+const LINK_ALIASES = {
+  settings: ['settings', 'display', 'appSettings'],
+  display: ['settings', 'display', 'appSettings'],
+  clock: ['clock', 'appClock'],
+  calendar: ['calendar', 'appCalendar'],
+  controls: ['controls', 'control', 'appControl'],
+  health: ['health', 'battery', 'steps', 'appHealth'],
+  battery: ['battery', 'power', 'health'],
+  power: ['power', 'charge'],
+  timer: ['timer', 'pomodoro', 'appTimer'],
+  pomodoro: ['pomodoro', 'timer'],
+  alerts: ['alerts', 'notification', 'notifications', 'appNotifs'],
+  notification: ['alerts', 'notification', 'notifications', 'appNotifs'],
+  device: ['device', 'about', 'system', 'appSystem'],
+  about: ['about', 'device'],
+  audio: ['audio', 'music', 'appMedia'],
+  music: ['music', 'audio'],
+  weather: ['weather', 'wxscreen'],
+  shade: ['shade', 'appShade'],
+  apps: ['apps', 'appLauncher'],
+  system: ['device', 'system', 'appSystem'],
+};
+
+export function autoLinkScreens(p = state.project) {
+  if (!p?.screens?.length) return 0;
+  const homeScr = p.screens[0];
+  const mainScr = p.screens.find((q) => q.id === p.main) || null;
+  const byId = new Set(p.screens.map((q) => q.id));
+  const scoreScreen = (q, key) => {
+    const nm = (q.name || '').trim().toLowerCase();
+    const nmBase = nm.replace(/\s+\d+$/, '');
+    const aliases = LINK_ALIASES[key] || [key];
+    let best = 0;
+    if (nm === key) best = 120;
+    else if (nmBase === key) best = 110;
+    else {
+      for (const a of aliases) {
+        const al = a.toLowerCase();
+        if (nm === al) best = Math.max(best, 90);
+        else if (nmBase === al) best = Math.max(best, 85);
+        else if (q.id.toLowerCase().startsWith(al)) best = Math.max(best, 80);
+        else if (nm.startsWith(al)) best = Math.max(best, 60);
+      }
+    }
+    if (!best && key === 'weather' && q.layers.some((x) => PAGED.has(x.type))) best = 70;
+    if (!best && (key === 'timer' || key === 'pomodoro') && q.layers.some((x) => x.type === 'pomodoro')) best = 70;
+    if (!best && (key === 'audio' || key === 'music') && q.layers.some((x) => x.type === 'music')) best = 70;
+    if (!best && key === 'settings' && q.layers.some((x) => x.type === 'display')) best = 70;
+    if (!best && key === 'battery' && q.layers.some((x) => x.type === 'battery')) best = 70;
+    if (!best && key === 'power' && q.layers.some((x) => x.type === 'charge')) best = 70;
+    if (best && !q.layers.length) best -= 25;  // prefer populated screens over empty placeholders
+    return best;
+  };
+  let n = 0;
+  for (const s of p.screens) {
+    for (const l of s.layers) {
+      const can = s === homeScr ? !KINDS[l.type]?.fixed : (TAPS.has(l.type) || RADIO_LINKED.has(l.type));
+      if (!can) continue;
+      if (l.type === 'btn' && (l.what || 'link') !== 'link') continue;
+      if (l.tap && byId.has(l.tap.to) && l.tap.to !== homeScr.id && l.tap.to !== mainScr?.id && l.tap.to !== s.id) continue;
+      const raw = ((l.name || l.text || '').trim().toLowerCase()).replace(/\s+\d+$/, '');
+      if (!raw) continue;
+      let pick = null, top = 0;
+      for (const q of p.screens) {
+        if (q === homeScr || q === mainScr || q === s) continue;
+        const sc = scoreScreen(q, raw);
+        if (sc > top) top = sc, pick = q;
+      }
+      if (pick) l.tap = { to: pick.id, fx: 'a16' }, n++;
+    }
+  }
+  return n;
 }

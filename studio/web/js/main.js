@@ -2,6 +2,7 @@
 import {
   state, on, load, screens, home, selected, select, change, doUndo, doRedo, canUndo, canRedo, resetToDefault, emit,
   sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather,
+  copyLayer, pasteLayer, hasClipboard,
 } from './state.js';
 import { engines, runAll } from './engine.js';
 import { Stage } from './stage.js';
@@ -35,6 +36,8 @@ async function start() {
   stage = new Stage();
   stage.onEdit = () => setMode('edit');
   stage.onGallery = (kind) => toGallery(stage, kind);  // (a card dropped on a screen that is no gallery)
+  stage.onRemove = (id) => remove(id);
+  stage.onDuplicate = (id) => duplicate(id);
   await stage.start();
   stage.live.onAssets = () => stage.live.sync(screens());
   on((what) => {
@@ -148,9 +151,32 @@ document.addEventListener('keydown', (e) => {
   if (cmd && e.key.toLowerCase() === 'y') return e.preventDefault(), doRedo();
   if (state.mode === 'try') return;
   const l = selected();
+  if (cmd && e.key.toLowerCase() === 'c' && l) {
+    e.preventDefault();
+    if (copyLayer(l.id)) saved.note = `${l.name}: copied — press ⌘V or right-click to paste`;
+    return;
+  }
+  if (cmd && e.key.toLowerCase() === 'x' && l) {
+    e.preventDefault();
+    if (copyLayer(l.id)) {
+      const nm = l.name;
+      remove(l.id);
+      saved.note = `${nm}: cut — press ⌘V or right-click to paste`;
+    }
+    return;
+  }
+  if (cmd && e.key.toLowerCase() === 'v' && hasClipboard()) {
+    e.preventDefault();
+    const dst = stage.screenAtPointer() || activeScreen();
+    const [px, py] = stage.pointerSpot(dst);
+    const pasted = pasteLayer(stage, dst, px, py);
+    if (pasted) saved.note = `${pasted.name}: pasted onto ${dst.name}`;
+    return;
+  }
   if (cmd && e.key.toLowerCase() === 'd' && l) return e.preventDefault(), duplicate(l.id);
   if (e.key === 'Enter' && stage.penPts) return e.preventDefault(), stage.commitPen(false);
   if (e.key === 'Escape') {
+    if (stage.ctxMenu) return stage.closeContextMenu();
     if (window.popka.dock?.isOpen()) return window.popka.dock.closeMenu();
     if (stage.penPts) return stage.setTool('pen');
     if (stage.tool !== 'select') return stage.setTool('select');
