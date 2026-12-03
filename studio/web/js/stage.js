@@ -561,16 +561,39 @@ export class Stage {
     return null;
   }
 
+  layerHandles(l) {
+    if (state.mode === 'map' || !l || l.hidden || !resizable(l)) return [];
+    const s = screenOf(l.id);
+    if (!this.shown().includes(s)) return [];
+    const b = this.boxes(s)[s.layers.indexOf(l)];
+    if (!b || b[2] <= b[0]) return [];
+    const x0 = s.x + b[0], y0 = s.y + b[1], x1 = s.x + b[2], y1 = s.y + b[3];
+    const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    return [
+      { layer: l, dir: 'nw', cursor: 'nwse-resize', x: x0, y: y0, edge: false },
+      { layer: l, dir: 'ne', cursor: 'nesw-resize', x: x1, y: y0, edge: false },
+      { layer: l, dir: 'se', cursor: 'nwse-resize', x: x1, y: y1, edge: false },
+      { layer: l, dir: 'sw', cursor: 'nesw-resize', x: x0, y: y1, edge: false },
+      { layer: l, dir: 'w',  cursor: 'ew-resize',   x: x0, y: ym, edge: true },
+      { layer: l, dir: 'e',  cursor: 'ew-resize',   x: x1, y: ym, edge: true },
+      { layer: l, dir: 'n',  cursor: 'ns-resize',   x: xm, y: y0, edge: true },
+      { layer: l, dir: 's',  cursor: 'ns-resize',   x: xm, y: y1, edge: true },
+    ];
+  }
+
   handleAt(mx, my) {
     const l = selected();
-    if (state.mode === 'map' || !l || l.hidden || !resizable(l)) return null;
-    const s = screenOf(l.id);
-    if (!this.shown().includes(s)) return null;
-    const b = this.boxes(s)[s.layers.indexOf(l)];
-    if (!b) return null;
-    const r = (HANDLE + 3) / state.view.z;
-    const corners = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => [x + s.x, y + s.y]);
-    return corners.some(([cx, cy]) => Math.abs(mx - cx) <= r && Math.abs(my - cy) <= r) ? l : null;
+    const list = this.layerHandles(l);
+    if (!list.length) return null;
+    const r = (HANDLE + 4) / state.view.z;
+    let best = null, bestD = Infinity;
+    for (const h of list) {
+      if (Math.abs(mx - h.x) <= r && Math.abs(my - h.y) <= r) {
+        const d = Math.hypot(mx - h.x, my - h.y);
+        if (d < bestD) best = h, bestD = d;
+      }
+    }
+    return best;
   }
 
   // Where in screen s's list a title or a card at board height y goes: {to — its place among the others (skip — the
@@ -992,7 +1015,7 @@ export class Stage {
       return;
     }
     const h = this.handleAt(mx, my);
-    if (h) return this.startResize(h, mx, my);
+    if (h) return this.startResize(h.layer, mx, my, h.dir);
     const s = this.tileAt(mx, my);
     if (s) {
       const [px, py, page] = this.inScreen(s, mx, my);
@@ -1001,7 +1024,7 @@ export class Stage {
         select({ type: 'layer', id: l.id });
         if (paged(s) && state.page !== page) state.page = page, emit('select');  // (on this page)
         if (this.tool === 'scale' && resizable(l)) {
-          this.startResize(l, mx, my);
+          this.startResize(l, mx, my, 'se');
           return;
         }
         // (a part of the gallery: the list places it — selected, not moved; a title or a card — to another place in it,
@@ -1053,7 +1076,7 @@ export class Stage {
       }
       if (d.kind === 'tile') return this.moveTile(d, mx, my);
       if (d.kind === 'list') return this.dragInList(d, my, mx), (this.viewport.style.cursor = d.moved ? 'grabbing' : 'grab');
-      if (d.kind === 'resize') return this.resizeTo(d, mx, my);
+      if (d.kind === 'resize') return this.resizeTo(d, mx, my, e.altKey, e.shiftKey);
       return this.moveLayer(d, mx, my, e.altKey);
     }
     if (this.tool === 'pen' && this.penPts) {
@@ -1064,15 +1087,15 @@ export class Stage {
         this.rev++;
       }
     }
-    // Hover: a name, a corner, a layer, a link, or active draw cursor
+    // Hover: a name, a handle (corner or left/middle/down/right side), a layer, a link, or active draw cursor
     let cursor = this.tool === 'hand' ? 'grab' : this.tool === 'text' ? 'text'
       : ['shape', 'pen', 'pencil', 'comment'].includes(this.tool) ? 'crosshair' : 'default';
     this.hover = null;
     if (this.noteAt(sx, sy)) cursor = 'pointer';
     else {
-      const lab = this.labelAt(sx, sy);
+      const lab = this.labelAt(sx, sy), h = lab ? null : this.handleAt(mx, my);
       if (lab) this.hover = { type: 'label', id: lab.id, page: lab.page || 0 }, (cursor = state.mode === 'map' ? 'grab' : 'pointer');
-      else if (this.handleAt(mx, my)) cursor = 'nwse-resize';
+      else if (h) cursor = h.cursor;
       else if (this.tool === 'select' || this.tool === 'scale') {
         const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
         if (l) this.hover = { type: 'layer', id: l.id }, (cursor = this.tool === 'scale' ? 'nwse-resize' : LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
@@ -1291,21 +1314,130 @@ export class Stage {
     }
   }
 
-  // Resizing by a corner: the size follows the distance from the anchor (the layer grows around it)
-  startResize(l, mx, my) {
+  // Resizing from any of the 8 box handles: Left (nw, w, sw), Middle-top/bottom (n, s), and Right (ne, e, se)
+  startResize(l, mx, my, dir = 'se') {
     const s = screenOf(l.id), [ax, ay] = this.anchor(l);
+    const b = this.boxes(s)?.[s.layers.indexOf(l)];
+    const w0 = b && b[2] > b[0] ? b[2] - b[0] : 40;
+    const h0 = b && b[3] > b[1] ? b[3] - b[1] : 40;
     beginGesture();
     this.drag = {
-      kind: 'resize', id: l.id, ax: ax + s.x, ay: ay + s.y, size0: l.size, scale0: l.scale,
-      r0: Math.max(4, Math.hypot(mx - ax - s.x, my - ay - s.y)),
+      kind: 'resize', id: l.id, dir, x0: mx, y0: my,
+      ax: ax + s.x, ay: ay + s.y,
+      dx0: l.dx ?? 0, dy0: l.dy ?? 0,
+      size0: l.size, scale0: l.scale, span0: l.span, span20: l.span2, width0: l.width, gap0: l.gap,
+      w0, h0, r0: Math.max(4, Math.hypot(mx - ax - s.x, my - ay - s.y)), tag: '',
     };
   }
 
-  resizeTo(d, mx, my) {
-    const l = layerById(d.id), f = Math.hypot(mx - d.ax, my - d.ay) / d.r0;
+  resizeTo(d, mx, my, centered = false, lockRatio = false) {
+    const l = layerById(d.id);
+    if (!l) return;
+    const dir = d.dir || 'se';
+    const hasL = dir.includes('w'), hasR = dir.includes('e'), hasT = dir.includes('n'), hasB = dir.includes('s');
+    const isH = dir === 'w' || dir === 'e', isV = dir === 'n' || dir === 's';
+    const kSym = centered ? 2 : 1;
+    const dw = hasR ? (mx - d.x0) * kSym : hasL ? -(mx - d.x0) * kSym : 0;
+    const dh = hasB ? (my - d.y0) * kSym : hasT ? -(my - d.y0) * kSym : 0;
+    const fx = Math.max(0.12, (d.w0 + dw) / Math.max(6, d.w0));
+    const fy = Math.max(0.12, (d.h0 + dh) / Math.max(6, d.h0));
+    const fDiag = Math.max(0.12, Math.hypot(mx - d.ax, my - d.ay) / d.r0);
+    const fixed = RADIAL.has(l.type) || KINDS[l.type].fixed;
+    const shiftEdge = (prop, base, delta, sgn) => {
+      if (!fixed && !centered && sgn) l[prop] = Math.round(base + sgn * delta / 2);
+    };
+    const sx = hasR ? 1 : hasL ? -1 : 0, sy = hasB ? 1 : hasT ? -1 : 0;
+
     change(() => {
-      if ('scale' in l) l.scale = Math.max(0.1, Math.min(5, Math.round(d.scale0 * f * 100) / 100));
-      else l.size = Math.max(6, Math.min(400, Math.round(d.size0 * f)));
+      if (l.type === 'shape') {
+        const sh = l.look || 'rect';
+        const sym = sh === 'circle' || sh === 'ring' || sh === 'star';
+        const w0 = d.span0 ?? d.w0, h0 = d.span20 ?? d.h0;
+        if (sym || lockRatio) {
+          const f = isH ? fx : isV ? fy : fDiag;
+          if (sh === 'path') {
+            l.scale = Math.max(0.1, Math.min(5, Math.round((d.scale0 ?? 1) * f * 100) / 100));
+            d.tag = `${Math.round(l.scale * 100)}%`;
+          } else {
+            const nw = Math.max(6, Math.min(466, Math.round(w0 * f)));
+            l.span = nw;
+            shiftEdge('dx', d.dx0, nw - w0, sx);
+            if (!sym) {
+              const nh = Math.max(sh === 'line' ? 2 : 6, Math.min(466, Math.round(h0 * f)));
+              l.span2 = nh;
+              shiftEdge('dy', d.dy0, nh - h0, sy);
+            }
+            d.tag = `${l.span} × ${sym && sh !== 'ring' ? l.span : l.span2}`;
+          }
+        } else {
+          if (hasL || hasR) {
+            const nw = Math.max(6, Math.min(466, Math.round(w0 + dw)));
+            l.span = nw;
+            shiftEdge('dx', d.dx0, nw - w0, sx);
+          }
+          if (hasT || hasB) {
+            const nh = Math.max(sh === 'line' ? 2 : 6, Math.min(466, Math.round(h0 + dh)));
+            l.span2 = nh;
+            shiftEdge('dy', d.dy0, nh - h0, sy);
+          }
+          d.tag = `${l.span} × ${l.span2}`;
+        }
+        return;
+      }
+
+      if ((l.type === 'btn' && l.look !== 'icon') || l.type === 'status') {
+        if (isH) {
+          const nw = Math.max(24, Math.min(466, Math.round(d.w0 + dw)));
+          l.span = nw;
+          shiftEdge('dx', d.dx0, nw - d.w0, sx);
+          d.tag = `W ${nw}px`;
+        } else {
+          const f = isV ? fy : fDiag;
+          const ns = Math.max(0.1, Math.min(5, Math.round((d.scale0 ?? 1) * f * 100) / 100));
+          l.scale = ns;
+          shiftEdge('dy', d.dy0, d.h0 * (ns / (d.scale0 ?? 1) - 1), sy);
+          if (!isV) shiftEdge('dx', d.dx0, d.w0 * (ns / (d.scale0 ?? 1) - 1), sx);
+          d.tag = `${Math.round(ns * 100)}%`;
+        }
+        return;
+      }
+
+      if ((l.type === 'rname' || l.type === 'rsong') && isH) {
+        l.span = Math.max(60, Math.min(440, Math.round((d.span0 ?? d.w0) * fx)));
+        d.tag = `W ${l.span}px`;
+        return;
+      }
+
+      if (l.type === 'rline') {
+        l.span = Math.max(4, Math.min(300, Math.round((d.span0 ?? d.w0) * (isH ? fx : isV ? fy : fDiag))));
+        d.tag = `${l.span}px`;
+        return;
+      }
+
+      if (l.type === 'dateframe' && isH) {
+        l.gap = Math.max(40, Math.min(330, Math.round((d.gap0 ?? 160) * fx)));
+        d.tag = `Gap ${l.gap}px`;
+        return;
+      }
+
+      const stretchText = isH && 'width' in l && !(l.type === 'text' && (l.look || 'sans') !== 'sans');
+      if (stretchText) {
+        l.width = Math.max(25, Math.min(151, Math.round((d.width0 ?? 100) * fx)));
+        d.tag = `W ${l.width}`;
+        return;
+      }
+
+      const f = isH ? fx : isV ? fy : fDiag;
+      if ('scale' in l) {
+        const ns = Math.max(0.1, Math.min(5, Math.round(d.scale0 * f * 100) / 100));
+        l.scale = ns;
+        if (isV) shiftEdge('dy', d.dy0, d.h0 * (ns / d.scale0 - 1), sy);
+        if (isH) shiftEdge('dx', d.dx0, d.w0 * (ns / d.scale0 - 1), sx);
+        d.tag = `${Math.round(ns * 100)}%`;
+      } else if ('size' in l) {
+        l.size = Math.max(6, Math.min(400, Math.round(d.size0 * f)));
+        d.tag = `${l.size}px`;
+      }
     }, { history: false });
   }
 
@@ -1346,6 +1478,7 @@ export class Stage {
     const sel = state.sel, hov = this.hover, d0 = this.drag, v = state.view;
     const dragTag = d0 && d0.kind === 'drawShape' ? `${d0.x1},${d0.y1}`
       : d0 && d0.kind === 'drawPencil' ? String(d0.pts.length)
+      : d0 && d0.kind === 'resize' ? `${d0.dir}:${d0.tag || ''}`
       : d0 && d0.kind === 'list' ? [d0.moved, d0.dy, d0.to, d0.line].join() : '';
     const penTag = this.penPts ? `${this.penPts.pts.length}:${this.penPts.cur.join()}` : '';
     const notesTag = this.shown().map((s) => (s.notes || []).map((n) => `${n.id}${n.x},${n.y}`).join(',')).join(';');
@@ -1477,11 +1610,20 @@ export class Stage {
       const r = frame(l, '#4c8dff', 1.5);
       if (r) {
         const hs = HANDLE;
-        // Corners — in Edit (in Map a layer is only shown: it can't be grabbed there)
-        const corners = resizable(l) && state.mode !== 'map';
-        for (const [hx, hy] of corners ? [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] : []) {
-          c.fillStyle = '#fff', c.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
-          c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        // All 8 handles in Edit (Left side nw/w/sw, Middle n/s, Right side ne/e/se)
+        const handles = this.layerHandles(l);
+        for (const hd of handles) {
+          const [hx, hy] = V(hd.x, hd.y);
+          const hw = hd.dir === 'n' || hd.dir === 's' ? hs + 3 : hd.edge ? hs - 2 : hs;
+          const hh = hd.dir === 'w' || hd.dir === 'e' ? hs + 3 : hd.edge ? hs - 2 : hs;
+          c.fillStyle = '#fff', c.fillRect(hx - hw / 2, hy - hh / 2, hw, hh);
+          c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(hx - hw / 2, hy - hh / 2, hw, hh);
+        }
+        if (d && d.kind === 'resize' && d.id === l.id && d.tag) {
+          c.font = '600 10.5px "JetBrains Mono", monospace';
+          const tw = c.measureText(d.tag).width + 10, bx = (r[0] + r[2]) / 2, by = r[3] + 15;
+          c.fillStyle = '#4c8dff', c.beginPath(), c.roundRect(bx - tw / 2, by - 9, tw, 17, 4), c.fill();
+          c.fillStyle = '#fff', c.textAlign = 'center', c.textBaseline = 'middle', c.fillText(d.tag, bx, by);
         }
         const s = screenOf(l.id), [ax, ay] = this.anchor(l), [px, py] = V(s.x + ax, s.y + ay), a = 4;
         c.beginPath();
@@ -1624,7 +1766,7 @@ function encodePathPoints(pts, cx, cy, maxChars) {
 }
 
 // A layer with a size: a font size or a scale (the dots have neither)
-const resizable = (l) => !KINDS[l.type].fixed && ('size' in l || 'scale' in l);
+const resizable = (l) => !KINDS[l.type].fixed && ('size' in l || 'scale' in l || 'span' in l);
 
 // A screen's name above its bezel (top: the screen's top in the window; the bezel is 10 board px — thicker at a bigger
 // zoom) with a gap, centered at cx; the home — a house before it. Where it is: [x, y, w, h]
