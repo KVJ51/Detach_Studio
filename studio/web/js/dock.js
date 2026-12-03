@@ -1,15 +1,21 @@
 // dock.js — Figma-inspired floating bottom toolbar for PopkaStudio: Selection/Hand/Scale, Frame/Grid,
-// Shapes (hardware FL_SHAPE), Pen/Pencil vector paths, 5-font Text Foundry, Components, Comments & Dev Inspector.
+// Shapes (hardware FL_SHAPE), Pen/Pencil vector paths, 5-font Text Foundry, unified All Elements & Icons
+// drag-and-drop drawer, Comments & Dev Inspector.
 import {
-  state, activeScreen, selected, select, change, emit, newLayer, KIND_INDEX, allowedOn,
-  TEXT_FONTS, SHAPE_LOOKS, CUSTOM_FACES, KINDS, screens, layerById, screenOf,
+  state, activeScreen, selected, select, change, newLayer, KIND_INDEX, allowedOn,
+  TEXT_FONTS, SHAPE_LOOKS, CUSTOM_FACES, KINDS, screens, screenOf, FACE_PRESETS,
+  ICONS as FA_ICONS, RADIO_PARTS, isRadio, home,
 } from './state.js';
-import { addScreen, makeHome } from './panels.js';
+import { ROUND } from './screen.js';
+import {
+  ICON, SCREEN_CARDS, SHELVES, SHADES, placesOf, fits, IN_GALLERY,
+  toGallery, toGames, toHomeFace, addScreen, makeHome,
+} from './panels.js';
 import { TW, TH, BOARD } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
 
-const ICONS = {
+const DOCK_ICONS = {
   select: '<svg viewBox="0 0 20 20"><path d="M5 3.5l10.5 6.2-4.6 1.5-2.1 4.8L5 3.5z"/></svg>',
   hand: '<svg viewBox="0 0 20 20"><path d="M7.5 10V4.8a1 1 0 0 1 2 0V9.5m0-4.7V3.5a1 1 0 0 1 2 0v6m0-4.2V4.5a1 1 0 0 1 2 0v5.5m0-3.2a1 1 0 0 1 2 0v4.8c0 3.2-2.2 5.4-5.2 5.4-2.1 0-3.7-1.1-4.8-3.1l-1.5-2.7a1 1 0 0 1 1.7-1l1.1 1.6"/></svg>',
   scale: '<svg viewBox="0 0 20 20"><rect x="3.5" y="10.5" width="6" height="6" rx="1.2"/><path d="M10.5 9.5l5.5-5.5m-4 0h4v4M4 7V4.5A1.5 1.5 0 0 1 5.5 3H15a2 2 0 0 1 2 2v9.5A1.5 1.5 0 0 1 15.5 16H13"/></svg>',
@@ -33,23 +39,6 @@ const ICONS = {
   code: '<svg viewBox="0 0 20 20"><path d="M7.5 6.5L4 10l3.5 3.5M12.5 6.5L16 10l-3.5 3.5M11 5.2l-2 9.6"/></svg>',
 };
 
-const COMP_ITEMS = [
-  ['shape', 'Shape', 'Rect, pill, ring, line, star'],
-  ['text', 'Text', '5 custom fonts on any page'],
-  ['status', 'Status bar', 'Wi-Fi & live battery pill'],
-  ['btn', 'Action button', 'Link, chime, AOD, sleep'],
-  ['gauge', 'Arc gauge', '270° CPU, RAM, steps dial'],
-  ['clock', 'Time clock', 'Primary timepiece digits'],
-  ['sclock', '16-Look clock', 'Neon, Sunset, Serif, LCD'],
-  ['date', 'Date', 'Weekday and calendar'],
-  ['weather', 'Weather pill', 'Condition icon & temp'],
-  ['batring', 'Battery ring', 'Perimeter charge arc'],
-  ['stepring', 'Steps ring', 'Activity progress arc'],
-  ['agent', 'Agent orb', 'Expressive AI dot moods'],
-  ['stars', 'Stars sky', 'Twinkling meteor field'],
-  ['shade', 'Quick shade', 'Frosted control sheet'],
-];
-
 const TEXT_PRESETS = [
   ['Heading 28px', { text: 'Heading', look: 'sans', size: 28, weight: 700, pill: false, color: '#FFF8EE' }],
   ['Badge Pill', { text: 'ACTIVE', look: 'mono', size: 12, weight: 700, pill: true, color: '#6DD58C', color2: '#13261B' }],
@@ -57,52 +46,116 @@ const TEXT_PRESETS = [
   ['Caption 13px', { text: 'Subtitle text', look: 'round', size: 13, weight: 600, pill: false, color: '#9DA5B4' }],
 ];
 
+const CAT_TABS = [
+  ['all', 'All'],
+  ['ctrl', 'Controls'],
+  ['clock', 'Clocks'],
+  ['widget', 'Widgets'],
+  ['icon', 'Watch Icons'],
+  ['app', 'Apps & Faces'],
+];
+
+const isFaceScreen = (kind) => kind === 'face' || kind === 'foursides' || kind === 'blankface' || !!CUSTOM_FACES[kind];
+
 export function initDock(stage) {
   const dock = $('dock'), pop = $('dock-pop'), notePop = $('note-pop'), devBox = $('dock-dev');
   if (!dock || !pop) return;
 
   let openMenu = null, devOpen = false, activeNote = null;
+  let allCat = 'all', allQuery = '';
 
   const closeMenu = () => {
     openMenu = null;
     pop.hidden = true;
+    pop.className = 'dock-pop';
     pop.innerHTML = '';
     for (const g of dock.querySelectorAll('.dk-grp')) g.classList.remove('open');
+    syncDock();
+  };
+
+  const applyShade = (shadeKey) => {
+    const c = SHADES[shadeKey];
+    if (!c) return;
+    const s = home(), was = s.layers.find((l) => l.type === 'shade');
+    const l = was && (ROUND || was.look === c.look) ? was : newLayer('shade', { look: c.look, color: was?.color ?? KINDS.shade.color }, s);
+    if (ROUND && was) was.look = c.look;
+    if (l !== was) change(() => { s.layers = s.layers.filter((o) => o.type !== 'shade'), s.layers.push(l); }, { structure: true });
+    select({ type: 'layer', id: l.id });
+  };
+
+  const handleDockItem = (item, targetScreen, mx, my, x, y) => {
+    const s = targetScreen || activeScreen();
+    if (item.mode === 'section') {
+      return KINDS[item.key]?.game ? toGames(stage, item.key) : toGallery(stage, item.key);
+    }
+    if (item.mode === 'shade') return applyShade(item.key);
+    if (item.mode === 'screen') {
+      const c = SCREEN_CARDS[item.key];
+      if (!c) return;
+      if (isFaceScreen(c.kind)) return toHomeFace(stage, c.kind);
+      const ns = addScreen(stage, null, c.kind);
+      if (mx !== undefined && my !== undefined) change(() => { ns.x = Math.round(mx - TW / 2); ns.y = Math.round(my - TH / 2); }, { history: false });
+      stage.focus(ns);
+      return ns;
+    }
+    if (!s) return;
+    if (item.mode === 'preset') return stage.addPreset(item.key, s, x, y);
+    if (item.mode === 'icon') return stage.addIcon(item.key, s, x, y);
+    if (item.mode === 'kind') {
+      if (IN_GALLERY.has(item.key) && !targetScreen) return toGallery(stage, item.key);
+      const dst = RADIO_PARTS.has(item.key) && !isRadio(s) ? (screens().find(isRadio) || s) : s;
+      return stage.add(item.key, dst, x, y, item.patch || {});
+    }
+  };
+
+  stage.onDockDrop = (item, s, mx, my, x, y) => handleDockItem(item, s, mx, my, x, y);
+
+  const attachDrag = (el, payloadFn, fromPopover = true) => {
+    el.draggable = true;
+    el.addEventListener('dragstart', (e) => {
+      const payload = typeof payloadFn === 'function' ? payloadFn() : payloadFn;
+      e.dataTransfer.setData('text/x-popka-dock', JSON.stringify(payload));
+      if (payload.mode === 'kind') e.dataTransfer.setData('text/x-popka-kind', payload.key);
+      e.dataTransfer.effectAllowed = 'copy';
+      if (fromPopover) setTimeout(() => pop.classList.add('dragging'));
+    });
+    el.addEventListener('dragend', () => pop.classList.remove('dragging'));
   };
 
   const addOnActive = (kind, patch = {}) => {
     const s = activeScreen();
     if (!allowedOn(kind, s)) return;
-    const base = stage.live?.bases?.[KIND_INDEX[kind]];
-    const l = newLayer(kind, patch, s);
-    if (!('dx' in patch) && !('dy' in patch) && base) l.dx = 0, l.dy = 0;
-    change(() => {
-      if (kind === 'stars') s.layers.unshift(l);
-      else s.layers.push(l);
-    }, { structure: true });
-    select({ type: 'layer', id: l.id });
-    return l;
+    return stage.add(kind, s, undefined, undefined, patch);
   };
 
-  const openDropdown = (id, anchorEl, render) => {
+  const openDropdown = (id, anchorEl, render, opts = {}) => {
     if (openMenu === id) return closeMenu();
     closeMenu();
     openMenu = id;
     anchorEl.closest('.dk-grp')?.classList.add('open');
+    pop.className = 'dock-pop' + (opts.cls ? ' ' + opts.cls : '');
     pop.innerHTML = '';
     render(pop);
     pop.hidden = false;
-    const ar = anchorEl.getBoundingClientRect(), sr = document.querySelector('.stage').getBoundingClientRect();
-    const left = Math.max(12, Math.min(sr.width - pop.offsetWidth - 12, ar.left - sr.left));
-    pop.style.left = left + 'px';
+    const sr = document.querySelector('.stage').getBoundingClientRect();
+    if (opts.center) {
+      const left = Math.max(12, Math.round((sr.width - pop.offsetWidth) / 2));
+      pop.style.left = left + 'px';
+    } else {
+      const ar = anchorEl.getBoundingClientRect();
+      const left = Math.max(12, Math.min(sr.width - pop.offsetWidth - 12, ar.left - sr.left));
+      pop.style.left = left + 'px';
+    }
+    syncDock();
   };
 
-  const menuBtn = (label, icon, subOrKey, onClick, active = false) => {
+  const menuBtn = (label, icon, subOrKey, onClick, active = false, dragPayload = null) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dk-item' + (active ? ' on' : '');
     b.innerHTML = `<span class="dk-ic">${icon}</span><span class="dk-lbl">${label}</span>${subOrKey ? `<span class="dk-k">${subOrKey}</span>` : ''}`;
     b.onclick = () => { closeMenu(); onClick(); };
+    if (dragPayload) attachDrag(b, dragPayload, true);
     return b;
   };
 
@@ -115,59 +168,153 @@ export function initDock(stage) {
     b.className = 'dk-btn';
     b.title = tip;
     b.innerHTML = mainHtml;
-    b.onclick = () => { closeMenu(); onMain(); };
+    b.onclick = () => { if (!opts.keepMenu) closeMenu(); onMain(); };
+    if (opts.drag) attachDrag(b, opts.drag, false);
     g.appendChild(b);
     if (onDrop) {
       const d = document.createElement('button');
       d.type = 'button';
       d.className = 'dk-arr';
       d.title = tip + ' options';
-      d.innerHTML = ICONS.chev;
-      d.onclick = (e) => { e.stopPropagation(); openDropdown(id, g, onDrop); };
+      d.innerHTML = DOCK_ICONS.chev;
+      d.onclick = (e) => { e.stopPropagation(); openDropdown(id, g, onDrop, opts.dropOpts); };
       g.appendChild(d);
     }
     return g;
   };
 
-  // Build dock groups cleanly matching Figma toolbar order
-  const gPtr = mkGrp('ptr', ICONS.select, 'Select / Move (V)', () => stage.setTool('select'), (p) => {
+  // Build unified All Elements & Icons catalog (same board rules as panels.js + all Watch Icons)
+  function buildCatalog() {
+    const items = [], seen = new Set();
+    const push = (entry) => {
+      const sig = `${entry.mode}:${entry.key}:${entry.patch ? JSON.stringify(entry.patch) : ''}`;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      items.push(entry);
+    };
+
+    // 1. Controls & Vector Primitives
+    for (const [sub, name] of SHAPE_LOOKS) {
+      if (sub === 'path' || !fits('shape')) continue;
+      push({
+        mode: 'kind', key: 'shape', cat: 'ctrl', name,
+        sub: 'Drag or click shape layer',
+        svg: DOCK_ICONS[sub] || ICON.shape,
+        patch: { look: sub, name },
+        watchKey: 'shape',
+      });
+    }
+    for (const k of ['text', 'status', 'btn', 'gauge']) {
+      if (!fits(k)) continue;
+      push({ mode: 'kind', key: k, cat: 'ctrl', name: KINDS[k].name, sub: KINDS[k].sub, svg: ICON[k] || ICON.stack, watchKey: k });
+    }
+
+    // 2. All items from Faces, Layers, App shelves (filtering by current board & fits())
+    const catMap = {
+      Clock: 'clock',
+      Controls: 'ctrl',
+      Date: 'widget',
+      Weather: 'widget',
+      Steps: 'widget',
+      Battery: 'widget',
+      Combined: 'widget',
+      Backgrounds: 'widget',
+      Agent: 'widget',
+      Radio: 'widget',
+      More: 'widget',
+      'Built-in': 'app',
+      Gallery: 'app',
+      Shade: 'app',
+      Media: 'app',
+      Info: 'app',
+      Games: 'app',
+      Tools: 'app',
+    };
+
+    for (const shelfId of ['face', 'app', 'faces']) {
+      for (const cat of SHELVES[shelfId] || []) {
+        const cTag = catMap[cat.name] || 'widget';
+        for (const key of cat.items) {
+          if (!fits(key)) continue;
+          if (SCREEN_CARDS[key]) {
+            const c = SCREEN_CARDS[key];
+            push({ mode: 'screen', key, cat: 'app', name: c.name, sub: c.sub, svg: ICON[c.icon] || ICON.screen, watchKey: key });
+          } else if (SHADES[key]) {
+            const c = SHADES[key];
+            push({ mode: 'shade', key, cat: 'app', name: c.name + ' shade', sub: KINDS.shade.sub, svg: ICON.shade, watchKey: key });
+          } else if (FACE_PRESETS[key]) {
+            const p = FACE_PRESETS[key];
+            const firstKind = p.parts[0][0];
+            push({ mode: 'preset', key, cat: cTag, name: p.name, sub: KINDS[firstKind]?.sub || 'Watch preset', svg: ICON[p.icon] || ICON[firstKind] || ICON.clock, watchKey: key });
+          } else if (KINDS[key]) {
+            const d = KINDS[key];
+            const mode = d.group === 'section' ? 'section' : 'kind';
+            const finalCat = IN_GALLERY.has(key) || mode === 'section' ? 'app' : cTag;
+            push({ mode, key, cat: finalCat, name: d.name, sub: d.sub, svg: ICON[key] || ICON.widgets, watchKey: key });
+          }
+        }
+      }
+    }
+
+    // Also include remaining gallery / weather / steps parts directly draggable
+    for (const key of ['title', 'card', 'devcard', 'edge', 'scroll', 'city', 'wxicon', 'wxtemp', 'wxhilo', 'hourly', 'feels', 'dots', 'arc', 'stnum', 'stcap', 'stfoot', 'stchart', 'curve', 'weekarc', 'forecast', 'dateframe', 'dotclock', 'infoline']) {
+      if (!fits(key) || !KINDS[key]) continue;
+      const d = KINDS[key];
+      const finalCat = IN_GALLERY.has(key) ? 'app' : 'widget';
+      push({ mode: 'kind', key, cat: finalCat, name: d.name, sub: d.sub, svg: ICON[key] || ICON.widgets, watchKey: key });
+    }
+
+    // 3. All 45+ FontAwesome Watch Icons (drag onto screen -> compact icon button or gallery card)
+    for (const [ik, code] of Object.entries(FA_ICONS)) {
+      const label = ik[0].toUpperCase() + ik.slice(1);
+      push({
+        mode: 'icon', key: ik, cat: 'icon', name: label,
+        sub: `Drag icon onto screen (${ik})`,
+        glyph: String.fromCodePoint(code),
+      });
+    }
+    return items;
+  }
+
+  // Dock toolbar groups matching Figma layout
+  const gPtr = mkGrp('ptr', DOCK_ICONS.select, 'Select / Move (V)', () => stage.setTool('select'), (p) => {
     p.append(
-      menuBtn('Move', ICONS.select, 'V', () => stage.setTool('select'), stage.tool === 'select'),
-      menuBtn('Hand / Pan', ICONS.hand, 'H', () => stage.setTool('hand'), stage.tool === 'hand'),
-      menuBtn('Scale', ICONS.scale, 'K', () => stage.setTool('scale'), stage.tool === 'scale'),
+      menuBtn('Move', DOCK_ICONS.select, 'V', () => stage.setTool('select'), stage.tool === 'select'),
+      menuBtn('Hand / Pan', DOCK_ICONS.hand, 'H', () => stage.setTool('hand'), stage.tool === 'hand'),
+      menuBtn('Scale', DOCK_ICONS.scale, 'K', () => stage.setTool('scale'), stage.tool === 'scale'),
     );
   });
 
-  const gFrame = mkGrp('frame', ICONS.frame, 'Frame & Grid (G)', () => {
+  const gFrame = mkGrp('frame', DOCK_ICONS.frame, 'Frame & Grid (G) · drag DateFrame', () => {
     stage.showGrid = !stage.showGrid;
     syncDock();
     stage.rev++;
   }, (p) => {
     p.append(
-      menuBtn('New screen', ICONS.frame, 'F', () => { const s = addScreen(stage); select({ type: 'screen', id: s.id }); stage.focus(s); }),
-      menuBtn(stage.showGrid ? 'Hide 20px grid' : 'Show 20px grid', ICONS.frame, 'G', () => { stage.showGrid = !stage.showGrid; syncDock(); stage.rev++; }, stage.showGrid),
-      menuBtn('Date frame', ICONS.rect, '', () => addOnActive('dateframe')),
+      menuBtn('New screen', DOCK_ICONS.frame, 'F', () => { const s = addScreen(stage); select({ type: 'screen', id: s.id }); stage.focus(s); }, false, { mode: 'screen', key: 'empty' }),
+      menuBtn(stage.showGrid ? 'Hide 20px grid' : 'Show 20px grid', DOCK_ICONS.frame, 'G', () => { stage.showGrid = !stage.showGrid; syncDock(); stage.rev++; }, stage.showGrid),
+      menuBtn('Date frame', DOCK_ICONS.rect, 'Drag', () => addOnActive('dateframe'), false, { mode: 'kind', key: 'dateframe' }),
     );
-  });
+  }, { drag: () => ({ mode: 'kind', key: 'dateframe' }) });
 
-  const gShape = mkGrp('shape', ICONS.rect, 'Shapes (R) — click or drag on screen', () => stage.setTool('shape'), (p) => {
+  const gShape = mkGrp('shape', DOCK_ICONS.rect, 'Shapes (R) — click, drag-draw, or drag onto screen', () => stage.setTool('shape'), (p) => {
     for (const [k, name, sc] of [['rect', 'Rectangle', 'R'], ['pill', 'Pill capsule', ''], ['circle', 'Circle', 'O'], ['ring', 'Ring halo', ''], ['line', 'Line divider', 'L'], ['star', 'Star badge', '']]) {
-      p.append(menuBtn(name, ICONS[k], sc, () => stage.setTool('shape', { shapeSub: k }), stage.tool === 'shape' && stage.shapeSub === k));
+      p.append(menuBtn(name, DOCK_ICONS[k], sc, () => stage.setTool('shape', { shapeSub: k }), stage.tool === 'shape' && stage.shapeSub === k, { mode: 'kind', key: 'shape', patch: { look: k, name } }));
     }
-  });
+  }, { drag: () => ({ mode: 'kind', key: 'shape', patch: { look: stage.shapeSub } }) });
 
-  const gPen = mkGrp('pen', ICONS.pen, 'Pen Vector Path (P)', () => stage.setTool(stage.tool === 'pencil' ? 'pencil' : 'pen'), (p) => {
+  const gPen = mkGrp('pen', DOCK_ICONS.pen, 'Pen Vector Path (P)', () => stage.setTool(stage.tool === 'pencil' ? 'pencil' : 'pen'), (p) => {
     p.append(
-      menuBtn('Pen vector path', ICONS.pen, 'P', () => stage.setTool('pen'), stage.tool === 'pen'),
-      menuBtn('Pencil freehand', ICONS.pencil, '', () => stage.setTool('pencil'), stage.tool === 'pencil'),
+      menuBtn('Pen vector path', DOCK_ICONS.pen, 'P', () => stage.setTool('pen'), stage.tool === 'pen'),
+      menuBtn('Pencil freehand', DOCK_ICONS.pencil, '', () => stage.setTool('pencil'), stage.tool === 'pencil'),
     );
   });
 
-  const gText = mkGrp('text', ICONS.text, 'Text (T) — click on screen', () => stage.setTool('text'), (p) => {
+  const gText = mkGrp('text', DOCK_ICONS.text, 'Text (T) — click screen or drag directly onto screen', () => stage.setTool('text'), (p) => {
     p.classList.add('wide');
     const hdr = document.createElement('div');
     hdr.className = 'dk-hd';
-    hdr.textContent = '5 Fonts · Pick font or preset';
+    hdr.textContent = '5 Fonts · Pick font or drag preset';
     p.appendChild(hdr);
     const fonts = [['sans', 'Google Sans', '"Google Sans Flex", sans-serif'],
       ['serif', 'Instrument Serif', '"Instrument Serif", Georgia, serif'],
@@ -178,36 +325,99 @@ export function initDock(stage) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dk-item' + (stage.textFont === id ? ' on' : '');
-      b.innerHTML = `<span class="dk-aa" style="font-family:${fam};${id === 'italic' ? 'font-style:italic' : ''}">Aa</span><span class="dk-lbl">${name}</span><span class="dk-k">Place</span>`;
+      b.innerHTML = `<span class="dk-aa" style="font-family:${fam};${id === 'italic' ? 'font-style:italic' : ''}">Aa</span><span class="dk-lbl">${name}</span><span class="dk-k">Drag/Place</span>`;
       b.onclick = () => { closeMenu(); stage.setTool('text', { textFont: id }); };
+      attachDrag(b, { mode: 'kind', key: 'text', patch: { look: id } }, true);
       p.appendChild(b);
     }
     const sep = document.createElement('div');
     sep.className = 'dk-sep-h';
     p.appendChild(sep);
     for (const [lbl, cfg] of TEXT_PRESETS) {
-      p.append(menuBtn(`+ ${lbl}`, ICONS.text, '', () => addOnActive('text', { ...cfg })));
+      p.append(menuBtn(`+ ${lbl}`, DOCK_ICONS.text, 'Drag', () => addOnActive('text', { ...cfg }), false, { mode: 'kind', key: 'text', patch: { ...cfg } }));
     }
-  }, { shadedDrop: true });
+  }, { shadedDrop: true, drag: () => ({ mode: 'kind', key: 'text', patch: { look: stage.textFont } }) });
 
-  const gComp = mkGrp('comp', ICONS.comp, 'Watch Components', () => openDropdown('comp', gComp, renderCompMenu), renderCompMenu);
+  const gComp = mkGrp('comp', DOCK_ICONS.comp, 'All Elements & Icons (E) — drag & drop onto screen', () => openDropdown('comp', gComp, renderCompMenu, { cls: 'all-tray', center: true }),
+    (p) => renderCompMenu(p), { keepMenu: true, dropOpts: { cls: 'all-tray', center: true } });
+
   function renderCompMenu(p) {
-    p.classList.add('grid');
-    for (const [kind, name, sub] of COMP_ITEMS) {
-      const ok = allowedOn(kind, activeScreen());
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'dk-card';
-      b.disabled = !ok;
-      b.innerHTML = `<b>${name}</b><span>${sub}</span>`;
-      b.onclick = () => { closeMenu(); addOnActive(kind); };
-      p.appendChild(b);
+    const allItems = buildCatalog();
+    const head = document.createElement('div');
+    head.className = 'dk-tray-hd';
+    head.innerHTML = `<div class="dk-tray-top"><span class="dk-tray-title">All Elements &amp; Icons <b id="dk-all-n">${allItems.length}</b></span><span class="dk-tray-tip">Drag &amp; drop onto watch screen or click</span></div>`;
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'dk-search';
+    search.placeholder = 'Search clocks, shapes, widgets, apps, icons…';
+    search.value = allQuery;
+    search.addEventListener('keydown', (e) => e.stopPropagation());
+    head.appendChild(search);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'dk-tabs';
+    const grid = document.createElement('div');
+    grid.className = 'dk-all-grid';
+
+    const drawGrid = () => {
+      const q = allQuery.trim().toLowerCase();
+      const filtered = allItems.filter((it) => (allCat === 'all' || it.cat === allCat)
+        && (!q || it.name.toLowerCase().includes(q) || it.key.toLowerCase().includes(q) || (it.sub || '').toLowerCase().includes(q)));
+      const nEl = head.querySelector('#dk-all-n');
+      if (nEl) nEl.textContent = String(filtered.length);
+      grid.innerHTML = '';
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dk-empty';
+        empty.textContent = 'No matching elements or icons';
+        grid.appendChild(empty);
+        return;
+      }
+      for (const it of filtered) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dk-tile';
+        const where = it.watchKey ? placesOf(it.watchKey) : [];
+        if (where.length) b.classList.add('on-watch');
+        b.title = `${it.name}${it.sub ? ' — ' + it.sub : ''}. Drag onto watch screen or click to add.`;
+        const iconHtml = it.glyph
+          ? `<span class="dk-tile-fa" aria-hidden="true">${it.glyph}</span>`
+          : `<span class="dk-tile-ic" aria-hidden="true">${it.svg}</span>`;
+        const badgeHtml = where.length ? `<span class="dk-tile-cnt" title="On watch: ${where.join(', ')}">${where.length}</span>` : '';
+        b.innerHTML = `${badgeHtml}${iconHtml}<span class="dk-tile-nm">${it.name}</span>`;
+        b.onclick = () => {
+          handleDockItem(it);
+          drawGrid();
+        };
+        attachDrag(b, { mode: it.mode, key: it.key, ...(it.patch ? { patch: it.patch } : {}) }, true);
+        grid.appendChild(b);
+      }
+    };
+
+    for (const [cid, cname] of CAT_TABS) {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'dk-tab' + (allCat === cid ? ' on' : '');
+      t.textContent = cname;
+      t.onclick = () => {
+        allCat = cid;
+        for (const q of tabs.children) q.classList.toggle('on', q === t);
+        drawGrid();
+      };
+      tabs.appendChild(t);
     }
+    search.addEventListener('input', () => {
+      allQuery = search.value;
+      drawGrid();
+    });
+
+    p.append(head, tabs, grid);
+    drawGrid();
   }
 
-  const gComment = mkGrp('comment', ICONS.comment, 'Pin comment note (C)', () => stage.setTool(stage.tool === 'comment' ? 'select' : 'comment'));
+  const gComment = mkGrp('comment', DOCK_ICONS.comment, 'Pin comment note (C)', () => stage.setTool(stage.tool === 'comment' ? 'select' : 'comment'));
 
-  const gSpark = mkGrp('spark', ICONS.spark, 'Quick Faces, Align & FX', () => openDropdown('spark', gSpark, renderActionsMenu), renderActionsMenu);
+  const gSpark = mkGrp('spark', DOCK_ICONS.spark, 'Quick Faces, Align & FX', () => openDropdown('spark', gSpark, renderActionsMenu, { cls: 'wide' }), renderActionsMenu);
   function renderActionsMenu(p) {
     p.classList.add('wide');
     const h1 = document.createElement('div');
@@ -237,7 +447,7 @@ export function initDock(stage) {
     h2.textContent = 'Apply curated watch face';
     p.appendChild(h2);
     for (const [key, title] of [['cyberorb', 'Cyber Orb'], ['telemetry', 'Telemetry Pro'], ['minglass', 'Minimal Glass'], ['foursides', 'Four Sides']]) {
-      p.append(menuBtn(title, ICONS.spark, 'Apply', () => makeHome(stage, key)));
+      p.append(menuBtn(title, DOCK_ICONS.spark, 'Apply', () => makeHome(stage, key)));
     }
   }
 
@@ -256,22 +466,22 @@ export function initDock(stage) {
     b.onclick = () => { closeMenu(); onClick(); };
     return b;
   };
-  const mDraw = mkMode('draw', ICONS.draw, 'Continuous Draw mode', () => {
+  const mDraw = mkMode('draw', DOCK_ICONS.draw, 'Continuous Draw mode', () => {
     stage.drawKeep = !stage.drawKeep;
     if (stage.drawKeep && stage.tool === 'select') stage.setTool('pencil');
     syncDock();
   });
-  const mDesign = mkMode('design', ICONS.design, 'Design mode (V)', () => {
+  const mDesign = mkMode('design', DOCK_ICONS.design, 'Design mode (V)', () => {
     stage.drawKeep = false;
     stage.setTool('select');
     syncDock();
   });
-  const mMeasure = mkMode('measure', ICONS.measure, 'Redline edge spacing & dimensions', () => {
+  const mMeasure = mkMode('measure', DOCK_ICONS.measure, 'Redline edge spacing & dimensions', () => {
     stage.showMeasure = !stage.showMeasure;
     syncDock();
     stage.rev++;
   });
-  const mCode = mkMode('code', ICONS.code, 'Dev Inspector — pixel bounds & layer spec', () => {
+  const mCode = mkMode('code', DOCK_ICONS.code, 'Dev Inspector — pixel bounds & layer spec', () => {
     devOpen = !devOpen;
     syncDock();
     renderDevInspector();
@@ -283,14 +493,15 @@ export function initDock(stage) {
   function syncDock() {
     const setOn = (grpId, on) => dock.querySelector(`[data-grp="${grpId}"]`)?.classList.toggle('on', !!on);
     const ptrBtn = gPtr.querySelector('.dk-btn');
-    ptrBtn.innerHTML = stage.tool === 'hand' ? ICONS.hand : stage.tool === 'scale' ? ICONS.scale : ICONS.select;
+    ptrBtn.innerHTML = stage.tool === 'hand' ? DOCK_ICONS.hand : stage.tool === 'scale' ? DOCK_ICONS.scale : DOCK_ICONS.select;
     setOn('ptr', ['select', 'hand', 'scale'].includes(stage.tool));
     setOn('frame', stage.showGrid);
-    gShape.querySelector('.dk-btn').innerHTML = ICONS[stage.shapeSub] || ICONS.rect;
+    gShape.querySelector('.dk-btn').innerHTML = DOCK_ICONS[stage.shapeSub] || DOCK_ICONS.rect;
     setOn('shape', stage.tool === 'shape');
-    gPen.querySelector('.dk-btn').innerHTML = stage.tool === 'pencil' ? ICONS.pencil : ICONS.pen;
+    gPen.querySelector('.dk-btn').innerHTML = stage.tool === 'pencil' ? DOCK_ICONS.pencil : DOCK_ICONS.pen;
     setOn('pen', stage.tool === 'pen' || stage.tool === 'pencil');
     setOn('text', stage.tool === 'text');
+    setOn('comp', openMenu === 'comp');
     setOn('comment', stage.tool === 'comment');
 
     mDraw.classList.toggle('on', stage.drawKeep);
@@ -359,5 +570,10 @@ export function initDock(stage) {
     if (openMenu && !e.target.closest('#dock') && !e.target.closest('#dock-pop')) closeMenu();
     if (activeNote && !e.target.closest('#note-pop') && !e.target.closest('#viewport')) closeNotePop();
   });
-  return { sync: syncDock, closeMenu };
+  return {
+    sync: syncDock,
+    closeMenu,
+    toggleAll: () => openDropdown('comp', gComp, renderCompMenu, { cls: 'all-tray', center: true }),
+    isOpen: () => !!openMenu,
+  };
 }

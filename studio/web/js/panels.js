@@ -39,7 +39,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
-const ICON = {
+export const ICON = {
   clock: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
   // the Radio's parts (Layers → Radio)
   rtime: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
@@ -176,7 +176,7 @@ if (BOARD.faces_name) FOLDERS[0].name = BOARD.faces_name;
 const FACE_SUB = 'HaloWatch\'s watch face: the date, the clock and the weather pill — becomes the watch face in place of the one before';
 // Where a straight line stands on a rectangle (widgets: the angle, as on the round watch's four sides)
 const LINE_PLACES = [['-90', 'Top left'], ['0', 'Top'], ['90', 'Top right'], ['-150', 'Bottom left'], ['180', 'Bottom'], ['150', 'Bottom right'], ['-100', 'Left side'], ['100', 'Right side']];
-const SCREEN_CARDS = {
+export const SCREEN_CARDS = {
   fwhole: { name: 'HaloWatch', icon: 'whole', kind: 'face', sub: FACE_SUB },
   fours: { name: 'Four sides', icon: 'whole', kind: 'foursides', sub: 'The clock, and the weekday, the date, the weather and the steps along the four sides — becomes the watch face in place of the one before' },
   cyberorb: { name: 'Cyber Orb', icon: 'agent', kind: 'cyberorb', rectOnly: true, sub: 'Starfield, glowing battery perimeter ring, AI orb core and chime button' },
@@ -196,7 +196,7 @@ if (!ROUND) {
   SCREEN_CARDS.fours.sub = 'The clock, and the weekday, the date, the weather and the city along the four sides — becomes the home screen in place of the one before';
 }
 // A folder's tiles by category (the column at the left of its content: a click shows that category's tiles)
-const SHELVES = {
+export const SHELVES = {
   faces: [
     { name: 'Built-in', icon: 'watch', items: ['fwhole', 'fours', 'cyberorb', 'telemetry', 'minglass', 'fempty'] },
     { name: 'Saved', icon: 'saved', items: [] },  // (the project's own faces and Add: savedFaces)
@@ -236,7 +236,7 @@ let shelf = '', paletteStage = null;  // the open folder
 const tile = (stage, key, i) => onWatch(SCREEN_CARDS[key] ? screenCard(stage, key, i) : SECTIONS[key] ? sectionCard(stage, key)
   : SHADES[key] ? shadeCard(stage, key) : FACE_PRESETS[key] ? presetCard(stage, key) : elementCard(stage, key), placesOf(key));
 // The quick settings panel's looks (App → Shade): a tile each, it puts the panel on the home in place of another one
-const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look[0].toUpperCase() + look.slice(1), { look, name }]));
+export const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look[0].toUpperCase() + look.slice(1), { look, name }]));
 
 // What is on the watch already (6 Nov 2026, variant 5 of web/mockups/added.html): a tile whose element is in the project
 // gets a green chip on its picture's lower edge — a watch and how many — and a green frame; its tip starts with where it
@@ -247,7 +247,7 @@ const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look
 const sig = (l) => `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' ? l.look : ''}`;
 const presetSigs = new Map();
 const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[0]])()[0])).get(key);
-function placesOf(key) {
+export function placesOf(key) {
   const where = [], layersWhere = (test) => { for (const s of screens()) for (const l of s.layers) if (test(l)) where.push(s.name); };
   if (SCREEN_CARDS[key]) {
     const kind = SCREEN_CARDS[key].kind;
@@ -275,7 +275,7 @@ function onWatch(b, where) {
 // A folder's categories: how many each holds and its tiles (Faces → Saved: the project's own faces, then Add)
 const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
-const fits = (key) => (SCREEN_CARDS[key] ? (!SCREEN_CARDS[key].rectOnly || !ROUND) && allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
+export const fits = (key) => (SCREEN_CARDS[key] ? (!SCREEN_CARDS[key].rectOnly || !ROUND) && allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
     : allowed('layers', key));

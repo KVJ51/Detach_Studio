@@ -25,6 +25,7 @@ import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
   activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
+  FACE_PRESETS, ICONS,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
 import { BOARD, TW, TH, CX, CY, ROUND } from './screen.js';
@@ -727,9 +728,10 @@ export class Stage {
       if (this.onEdit) this.onEdit();
     });
 
-    // Elements dropped from the palette onto a screen: a new layer with its anchor where it was dropped
+    // Elements dropped from the palette or bottom dock onto a screen: a new layer, preset, icon, or screen
     vp.addEventListener('dragover', (e) => {
-      if (!e.dataTransfer.types.includes('text/x-popka-kind')) return;
+      const types = e.dataTransfer.types;
+      if (!types.includes('text/x-popka-dock') && !types.includes('text/x-popka-kind')) return;
       e.preventDefault();
       const s = this.tileAt(...this.toMap(e));
       for (const [id, t] of this.tiles) t.el.classList.toggle('drop', !!s && id === s.id);
@@ -737,8 +739,23 @@ export class Stage {
     vp.addEventListener('dragleave', () => { for (const t of this.tiles.values()) t.el.classList.remove('drop'); });
     vp.addEventListener('drop', (e) => {
       for (const t of this.tiles.values()) t.el.classList.remove('drop');
-      const kind = e.dataTransfer.getData('text/x-popka-kind');
       const [mx, my] = this.toMap(e), s = this.tileAt(mx, my);
+      const rawDock = e.dataTransfer.getData('text/x-popka-dock');
+      if (rawDock) {
+        let item;
+        try { item = JSON.parse(rawDock); } catch { return; }
+        e.preventDefault();
+        const [x, y] = s ? this.inScreen(s, mx, my) : [CX, CY];
+        if (item.mode === 'kind') {
+          if (!s || !KINDS[item.key]) return;
+          if (['title', 'card', 'edge', 'scroll'].includes(item.key) && !isGallery(s)) return this.onGallery?.(item.key);
+          return this.add(item.key, s, x, y, item.patch || {});
+        }
+        if (item.mode === 'preset') return s && this.addPreset(item.key, s, x, y);
+        if (item.mode === 'icon') return s && this.addIcon(item.key, s, x, y);
+        return this.onDockDrop?.(item, s, mx, my, x, y);
+      }
+      const kind = e.dataTransfer.getData('text/x-popka-kind');
       if (!KINDS[kind] || !s) return;
       e.preventDefault();
       // a part of a list dropped on a screen that is no gallery: into the gallery (main.js: panels' toGallery)
@@ -1108,13 +1125,12 @@ export class Stage {
     }
   }
 
-  add(kind, s, x, y) {
+  add(kind, s, x, y, patch = {}) {
     if (!allowedOn(kind, s)) return;  // (the Radio's screen: its own parts only, and they only there)
-    const probe = newLayer(kind, null, s);
-    let at = {};
+    let at = { ...patch };
     if (x !== undefined) {
       const [bx, by] = (this.live.bases || [])[KIND_INDEX[kind]] || [CX, CY];
-      at = { dx: Math.round(x - bx), dy: Math.round(y - by) };
+      at = { dx: Math.round(x - bx), dy: Math.round(y - by), ...patch };
     }
     const l = newLayer(kind, at, s);
     const shifts = roomFor(kind, s);
@@ -1124,6 +1140,40 @@ export class Stage {
       : kind === 'title' && listed(s).length ? listIndex(s, listed(s).length, kind) : s.layers.length;  // (a list's first title: its head, on top)
     change(() => { s.layers.splice(i, 0, l), shifts(); }, { structure: true });
     select({ type: 'layer', id: l.id });
+    return l;
+  }
+
+  addPreset(key, s, x, y) {
+    const p = FACE_PRESETS[key];
+    if (!p || !s || !p.parts.every(([kind]) => allowedOn(kind, s))) return;
+    const ls = p.parts.map(([kind, look]) => newLayer(kind, look, s));
+    if (x !== undefined && ls.length === 1) {
+      const l = ls[0];
+      if (!RADIAL.has(l.type) && !KINDS[l.type].fixed) {
+        const [bx, by] = (this.live.bases || [])[KIND_INDEX[l.type]] || [CX, CY];
+        l.dx = Math.round(x - bx), l.dy = Math.round(y - by);
+      }
+    }
+    const shifts = roomFor(p.parts[0][0], s);
+    change(() => { s.layers.push(...ls), shifts(); }, { structure: true });
+    select({ type: 'layer', id: ls[ls.length - 1].id });
+    return ls[ls.length - 1];
+  }
+
+  addIcon(key, s, x, y) {
+    if (!ICONS[key] || !s) return;
+    const label = key[0].toUpperCase() + key.slice(1);
+    if (isGallery(s)) {
+      const l = newLayer('card', { icon: key, text: label, subtitle: 'Tap to open' }, s);
+      const i = y !== undefined && listed(s).length ? listIndex(s, this.listSlot(s, y, null, 'card').to, 'card') : s.layers.length;
+      change(() => { s.layers.splice(i, 0, l); }, { structure: true });
+      select({ type: 'layer', id: l.id });
+      return l;
+    }
+    return this.add('btn', s, x, y, {
+      name: label + ' button', icon: key, text: label, look: 'tonal', what: 'link',
+      size: 13, color: '#1B2230', color2: '#A8C7FA', color3: '#4C8DFF',
+    });
   }
 
   moveTile(d, mx, my) {

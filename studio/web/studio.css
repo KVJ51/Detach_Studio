@@ -1141,6 +1141,54 @@ body[data-mode="try"] .dock-wrap, body[data-mode="try"] .dock-dev, body[data-mod
 }
 .dock-pop.wide { min-width: 256px; }
 .dock-pop.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 340px; padding: 8px; }
+.dock-pop.dragging { opacity: 0.16; pointer-events: none; transition: opacity 0.14s; }
+.dock-pop.all-tray {
+  display: flex; flex-direction: column; gap: 7px; width: min(560px, calc(100vw - 580px)); min-width: 340px;
+  max-height: 410px; overflow: hidden; padding: 10px;
+}
+.dk-tray-hd { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.dk-tray-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.dk-tray-title { font-size: 12px; font-weight: 600; color: #f0f2f6; display: flex; align-items: center; gap: 6px; }
+.dk-tray-title b {
+  font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px;
+  background: rgba(13, 153, 255, 0.22); color: #8ecfff;
+}
+.dk-tray-tip { font-size: 10.5px; color: #8c8e96; }
+.dk-search {
+  width: 100%; box-sizing: border-box; height: 29px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.34); color: #fff;
+  font: inherit; font-size: 12px; outline: none;
+}
+.dk-search:focus { border-color: #0d99ff; }
+.dk-tabs { display: flex; align-items: center; gap: 4px; overflow-x: auto; flex: none; padding-bottom: 1px; }
+.dk-tab {
+  flex: none; padding: 4px 9px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04); color: #a7aab3; font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
+}
+.dk-tab:hover { color: #fff; border-color: rgba(255, 255, 255, 0.22); }
+.dk-tab.on { background: #0d99ff; border-color: #0d99ff; color: #fff; }
+.dk-all-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px;
+  overflow-y: auto; padding-right: 2px; min-height: 120px;
+}
+.dk-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-height: 62px; padding: 7px 4px 6px; border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.04);
+  color: #e2e4ea; font: inherit; cursor: grab; text-align: center; transition: background 0.12s, border-color 0.12s, transform 0.12s;
+}
+.dk-tile:hover { background: rgba(13, 153, 255, 0.2); border-color: rgba(13, 153, 255, 0.65); color: #fff; transform: translateY(-1px); }
+.dk-tile:active { cursor: grabbing; transform: scale(0.97); }
+.dk-tile.on-watch { border-color: rgba(109, 213, 140, 0.42); }
+.dk-tile-ic { display: grid; place-items: center; width: 22px; height: 22px; color: #eef0f6; }
+.dk-tile-ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+.dk-tile-fa { display: grid; place-items: center; width: 22px; height: 22px; font: 16px/1 "FA Solid"; color: #9ec8ff; }
+.dk-tile-nm { font-size: 10.5px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-tile-cnt {
+  position: absolute; top: 3px; right: 4px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 99px;
+  background: rgba(109, 213, 140, 0.22); color: #6dd58c; font: 600 9.5px/14px "JetBrains Mono", monospace;
+}
+.dk-empty { grid-column: 1 / -1; padding: 24px 8px; text-align: center; color: #8c8e96; font-size: 12px; }
 .dk-item {
   display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px;
   border: 0; border-radius: 7px; background: none; color: #e2e3e8; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
@@ -1204,5 +1252,6 @@ body[data-mode="try"] .dock-wrap, body[data-mode="try"] .dock-dev, body[data-mod
 .note-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 @media (max-width: 1080px) {
   .dock-wrap { max-width: calc(100vw - 24px); }
+  .dock-pop.all-tray { width: calc(100vw - 32px); }
   .dock-dev { right: 12px; bottom: 72px; }
 }

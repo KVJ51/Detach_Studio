@@ -57,6 +57,7 @@ async function start() {
   initBoard();
   initLive(() => setMode('edit'));
   const dockCtrl = initDock(stage);
+  window.popka.dock = dockCtrl;
   on((what) => { if (['project', 'structure', 'select', 'screen'].includes(what)) dockCtrl.sync(); });
   document.fonts.ready.then(markMode);  // (the words' widths with the page's font)
   runAll(() => stage.drawOverlay(), () => stage.showEngines());
@@ -150,6 +151,7 @@ document.addEventListener('keydown', (e) => {
   if (cmd && e.key.toLowerCase() === 'd' && l) return e.preventDefault(), duplicate(l.id);
   if (e.key === 'Enter' && stage.penPts) return e.preventDefault(), stage.commitPen(false);
   if (e.key === 'Escape') {
+    if (window.popka.dock?.isOpen()) return window.popka.dock.closeMenu();
     if (stage.penPts) return stage.setTool('pen');
     if (stage.tool !== 'select') return stage.setTool('select');
     return select(null);
@@ -158,6 +160,7 @@ document.addEventListener('keydown', (e) => {
     const toolMap = { v: ['select'], h: ['hand'], k: ['scale'], r: ['shape', { shapeSub: 'rect' }], o: ['shape', { shapeSub: 'circle' }], l: ['shape', { shapeSub: 'line' }], p: ['pen'], t: ['text'], c: ['comment'] };
     const k = e.key.toLowerCase();
     if (toolMap[k]) return stage.setTool(...toolMap[k]);
+    if (k === 'e') return e.preventDefault(), window.popka.dock?.toggleAll();
     if (k === 'g') { stage.showGrid = !stage.showGrid; stage.toolHook?.(); return void stage.rev++; }
     if (k === 'f') { const s = addScreen(stage); select({ type: 'screen', id: s.id }); return stage.focus(s); }
   }
