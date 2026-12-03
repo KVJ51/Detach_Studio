@@ -2125,7 +2125,7 @@ function screenProps(stage, s) {
   name.addEventListener('change', () => emit('structure'));
   name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
   refreshers.push(() => { if (document.activeElement !== name) name.value = s.name; });
-  const labelRow = textField('Screen label', () => s.name, (v) => renameTo(v), s.id + 'name');
+  const labelRow = textField('Label', () => s.name, (v) => renameTo(v), s.id + 'name');
   const labelInput = labelRow.querySelector('input');
   labelInput.addEventListener('change', () => emit('structure'));
   return [
