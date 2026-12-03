@@ -27,7 +27,7 @@ static std::vector<const HaloFont *> st_fonts;
 static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][96];  // texts + vector shape paths
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_SHAPE * 2 + 2], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_CALENDAR * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -368,7 +368,7 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_FEELS * 2] = RW_TEXT_R, st_bases[FL_FEELS * 2 + 1] = RW_FEELS_Y;
 #endif
   for (int k = FL_DEVCARD; k <= FL_CHARGE; k++) st_bases[k * 2] = st_bases[k * 2 + 1] = CX;
-  for (int k = FL_STATUS; k <= FL_SHAPE; k++) {
+  for (int k = FL_STATUS; k <= FL_CALENDAR; k++) {
     FaceLayer P{};
     P.kind = k;
     st_bases[k * 2] = face_base_x(P), st_bases[k * 2 + 1] = face_base_y(P);

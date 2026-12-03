@@ -44,6 +44,7 @@ const font2Key = (l) => (l.type === 'sclock' ? scKey(l, 1) : l.type === 'steps' 
   : l.type === 'status' ? `font2|status|${l.scale}`
   : l.type === 'btn' ? (l.icon && ICONS[l.icon] ? `font2|btn|${l.size}|${l.icon}` : null)
   : l.type === 'gauge' ? `font2|gauge|${l.size2}`
+  : l.type === 'calendar' ? `font2|calendar|${l.size2}`
   : WXW_SMALL.has(l.type) ? `font2|${l.type}|${l.size2}`
   : l.type === 'rname' ? `font2|rname|${l.size}|${l.weight}|${l.width}`  // (the Radio's long name: smaller, in three lines)
   : l.type === 'infoline' && l.format === 'icons' ? `font2|infoline|${l.size}`

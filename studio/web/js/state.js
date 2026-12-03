@@ -117,6 +117,7 @@ export const KINDS = {
   gauge: { group: 'face', name: 'Arc gauge', sub: '270° telemetry dial for battery, steps, CPU load, RAM or temperature', what: 'bat', text: '', scale: 1, size: 22, weight: 660, width: 100, size2: 10, goal: 10000, color: '#6DD58C', color2: '#252930', color3: '#FFF8EE' },
   text: { group: 'face', name: 'Text', sub: 'Custom text in 5 fonts, colors and optional background pill — for any page', look: 'sans', format: 'center', text: 'Hello', pill: false, size: 22, weight: 620, width: 100, spacing: 0, color: '#FFF8EE', color2: '#20242C' },
   shape: { group: 'face', name: 'Shape', sub: 'Rectangle, pill, circle, ring, divider line, star or vector Pen path', look: 'rect', scale: 1, span: 100, span2: 56, spacing: 14, pill: false, text: '', color: '#4C8DFF', color2: '#1D2432' },
+  calendar: { group: 'face', name: 'Calendar', sub: 'Live minimalist month calendar with current date highlight', scale: 1, size: 18, weight: 700, width: 100, size2: 15, color: '#FF5A4E', color2: '#F5F5F7', color3: '#8E8E93' },
 };
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
@@ -157,7 +158,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, status: 64, btn: 65, gauge: 66, text: 67, shape: 68 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, status: 64, btn: 65, gauge: 66, text: 67, shape: 68, calendar: 69 };
 export const TEXT_FONTS = [['sans', 'Google Sans'], ['serif', 'Instrument Serif'], ['italic', 'Serif Italic'], ['mono', 'JetBrains Mono'], ['round', 'Nunito Rounded']];
 export const SHAPE_LOOKS = [['rect', 'Rectangle'], ['pill', 'Pill'], ['circle', 'Circle'], ['ring', 'Ring'], ['line', 'Line'], ['star', 'Star'], ['path', 'Vector path']];
 export const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
@@ -221,18 +222,9 @@ export const DETACH_APPS = {
   },
   appCalendar: {
     name: 'Calendar App', title: 'Calendar', icon: 'calendar',
-    sub: 'Week calendar strip, today highlight, and upcoming schedule cards',
+    sub: 'Minimal live month calendar matching the display size',
     layers: () => [
-      ['status', { look: 'bare', ...appLayerPos('status', 0.5, 0.065), scale: 0.9, color2: '#B8C0D0', color3: '#6DD58C' }],
-      ['text', { name: 'Heading', text: 'Calendar', look: 'sans', format: 'left', size: ks(19), weight: 700, ...appLayerPos('text', 0.25, 0.16), color: '#FFF8EE' }],
-      ['text', { name: 'Today Pill', text: 'DEC', look: 'mono', pill: true, size: ks(10), weight: 700, ...appLayerPos('text', 0.80, 0.16), color: '#FF8A80', color2: '#2E1B1D' }],
-      ['weekarc', { angle: 0, radius: Math.round(Math.min(TW, TH) * 0.38), size: ks(12), spacing: 2, dx: 0, dy: -ky(52), color: '#9DA5B4', color2: '#464C59', color3: '#FF8A80' }],
-      ['shape', { name: 'Event 1 Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.52), span: kx(210), span2: ky(46), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
-      ['shape', { name: 'Blue Accent', look: 'pill', ...appLayerPos('shape', 0.14, 0.52), span: ks(5), span2: ky(24), color: '#4C8DFF' }],
-      ['text', { name: 'Event 1', text: '10:00 Design Sync', look: 'sans', format: 'left', size: ks(13), weight: 600, ...appLayerPos('text', 0.52, 0.52), color: '#F0F4FA' }],
-      ['shape', { name: 'Event 2 Card', look: 'rect', ...appLayerPos('shape', 0.5, 0.72), span: kx(210), span2: ky(46), spacing: ks(14), pill: true, color: '#161B25', color2: '#262F42' }],
-      ['shape', { name: 'Green Accent', look: 'pill', ...appLayerPos('shape', 0.14, 0.72), span: ks(5), span2: ky(24), color: '#6DD58C' }],
-      ['text', { name: 'Event 2', text: '15:30 Detach Build', look: 'sans', format: 'left', size: ks(13), weight: 600, ...appLayerPos('text', 0.53, 0.72), color: '#D7E0EE' }],
+      ['calendar', { own: true, dx: 0, dy: 0, scale: 1, size: 18, weight: 700, width: 100, size2: 15, color: '#FF5A4E', color2: '#F5F5F7', color3: '#8E8E93' }],
     ],
   },
   appSettings: {
@@ -466,7 +458,7 @@ export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'c
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
 export const LISTED = new Set(['title', 'card', 'devcard']);
-export const TAPS = new Set(['card', 'edge', 'devcard', 'btn', 'text', 'shape']);
+export const TAPS = new Set(['card', 'edge', 'devcard', 'btn', 'text', 'shape', 'calendar']);
 // The cards' icons: Font Awesome (studio.py: ICONS — the same list); the first five — HaloWatch's cards'
 export const ICONS = {
   chevron: 0xF054, bell: 0xF0F3, music: 0xF001, sun: 0xF185, gear: 0xF013, heart: 0xF004, moon: 0xF186, gauge: 0xF624,

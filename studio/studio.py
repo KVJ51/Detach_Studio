@@ -126,12 +126,12 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rtime": 45, "rname": 46, "rsong": 47, "rbtn": 48, "rline": 49, "rrays": 50, "rplay": 51,
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
-         "pomodoro": 62, "agent": 63, "status": 64, "btn": 65, "gauge": 66, "text": 67, "shape": 68}
+         "pomodoro": 62, "agent": 63, "status": 64, "btn": 65, "gauge": 66, "text": 67, "shape": 68, "calendar": 69}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
 GALLERY = ("title", "card", "edge", "scroll", "devcard")
-TAPS = ("card", "edge", "devcard", "btn", "text", "shape")  # parts whose tap opens a screen (halo_nav_open)
+TAPS = ("card", "edge", "devcard", "btn", "text", "shape", "calendar")  # parts whose tap opens a screen (halo_nav_open)
 STATUS_LOOKS = ("pill", "bare")
 BTN_WHATS = ("link", "chime", "aod", "lock", "sleep")
 BTN_LOOKS = ("filled", "tonal", "icon", "badge", "square")
@@ -401,6 +401,8 @@ DEFAULTS = {
              "size": 22, "weight": 620, "width": 100, "spacing": 0, "color": "#FFF8EE", "color2": "#20242C"},
     "shape": {"name": "Shape", "look": "rect", "scale": 1, "span": 100, "span2": 56, "spacing": 14, "pill": False,
               "text": "", "color": "#4C8DFF", "color2": "#1D2432"},
+    "calendar": {"name": "Calendar", "scale": 1, "size": 18, "weight": 700, "width": 100, "size2": 15,
+                 "color": "#FF5A4E", "color2": "#F5F5F7", "color3": "#8E8E93"},
 }
 PIXEL_ART = ["parrot"]  # the pixel art layers: what is around the picture (p2), its trail (p3)
 # The gallery's icons: Font Awesome (tools/fonts/fa-solid-900.ttf) at HaloWatch's ic24 size; the first five — the
@@ -598,7 +600,7 @@ CHARS.update({"wxdigits": 'digits "°-"', "wxcurve": 'digits "°-"', "wxbaro": '
               "wxwear": '"ABCDEFGHIJKLMNOPQRSTUVWXYZ "', "wxbuddy": 'digits "°-"', "wxpixel": '"ACDILNOPRSTUWY "',
               "wxweek": 'digits "°-"',
               "status": 'digits "%"', "btn": "digits latin punct", "gauge": 'digits "%.°k-"',
-              "text": "digits latin punct"})
+              "text": "digits latin punct", "calendar": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ"'})
 WXW_SMALL = {"wxdigits": "digits latin punct", "wxcurve": "digits latin", "wxbaro": 'digits "°-hPa "',
              "wxwear": "digits latin punct", "wxbuddy": '"z"', "wxweek": "latin punct"}
 RADIO_WORDS = ("rname", "rsong")
@@ -1469,6 +1471,8 @@ def font2_spec(layer, rect=False):
         return f"fa-solid-900.ttf  {max(8, int(layer['size'] * 0.95 + 0.5))}  0x{ICONS[layer['icon']]:04x}"
     if layer["type"] == "gauge":
         return f"GoogleSansFlex.ttf  {layer.get('size2', 10)}  digits latin  @wght=660,ROND=100"
+    if layer["type"] == "calendar":
+        return f"GoogleSansFlex.ttf  {layer.get('size2', 15)}  digits \"MTWFS\"  @wght=660,ROND=100"
     if layer["type"] != "steps":
         return None
     return f"fa-solid-900.ttf  {int(STEPS_ICON[0] * layer['scale'] + 0.5)}  0x{STEPS_ICON[1]:04x}"
@@ -1891,7 +1895,7 @@ def write_sketch(project, folder, meta=None):
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
-            elif kind in ("status", "btn", "gauge", "text", "shape"):  # (premium components: text, icon, third color, second font, p2, p3)
+            elif kind in ("status", "btn", "gauge", "text", "shape", "calendar"):  # (premium components: text, icon, third color, second font, p2, p3)
                 f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
                 icon = chr(ICONS[layer["icon"]]) if layer.get("icon") in ICONS else ""
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(icon) if icon else 'nullptr'}, "

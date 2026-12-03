@@ -33,8 +33,18 @@ struct PrRun {
   float sh_prev[4];
 };
 
+struct CalRun {
+  HaloItem it[42];
+  int used;
+  char month[16];
+  char days[32][3];
+  float m_hd, m_wk, m_d;
+  bool mids_ok;
+  float x, y, w, h;
+};
+
 static inline bool fl_premium(uint8_t k) {
-  return k >= FL_STATUS && k <= FL_SHAPE;
+  return k >= FL_STATUS && k <= FL_CALENDAR;
 }
 
 static void pmx_sample_telemetry() {
@@ -84,11 +94,33 @@ static void pmx_text(HaloItem &it, const HaloFont &f, const char *s, float mid, 
 static void pmx_layer_free(FaceRun &R) {
   free(R.pr);
   R.pr = nullptr;
+  if (R.cal) {
+#ifdef __EMSCRIPTEN__
+    delete R.cal;
+#else
+    R.cal->~CalRun();
+    free(R.cal);
+#endif
+    R.cal = nullptr;
+  }
 }
 
 static void pmx_layer_build(const FaceScreen &S, int i) {
   const FaceLayer &L = S.layers[i];
   FaceRun &R = S.run[i];
+  if (L.kind == FL_CALENDAR) {
+    if (!R.cal) {
+#ifdef __EMSCRIPTEN__
+      R.cal = new CalRun();
+#else
+      R.cal = (CalRun *)heap_caps_calloc(1, sizeof(CalRun), MALLOC_CAP_SPIRAM);
+      if (!R.cal) R.cal = (CalRun *)calloc(1, sizeof(CalRun));
+      if (R.cal) new (R.cal) CalRun();
+#endif
+    }
+    if (R.cal) R.cal->mids_ok = false, R.cal->used = 0;
+    return;
+  }
   if (!R.pr) {
 #ifdef __EMSCRIPTEN__
     R.pr = new PrRun();
@@ -149,8 +181,22 @@ static bool pmx_tap(const FaceScreen &S, float dt, bool allow_tap) {
   bool consumed = false;
   for (int i = S.n - 1; i >= 0; i--) {
     const FaceLayer &L = S.layers[i];
+    if (L.hidden) continue;
+    if (L.kind == FL_CALENDAR) {
+      const CalRun *C = S.run[i].cal;
+      if (C && allow_tap && f.tap && !f.owner && !consumed && L.tap > 0 && L.tap < face_scr_n &&
+          fabsf(f.x0 - C->x) <= C->w / 2 + 8 && fabsf(f.y0 - C->y) <= C->h / 2 + 8) {
+        if (halo_nav_on_face() && !halo_nav_over() && S.layers == face_scr[0].layers) {
+          pmx_open_face(L.tap, L.fx, C->x, C->y, C->w, C->h);
+        } else {
+          gl_req = &L, gl_req_depth = halo_nav_depth();
+        }
+        consumed = true;
+      }
+      continue;
+    }
     PrRun *P = S.run[i].pr;
-    if (!P || L.hidden) continue;
+    if (!P) continue;
     if (L.kind == FL_BTN) {
       const bool hit = f.pressed && !f.owner && fabsf(f.x0 - P->x) <= P->w / 2 + 8 && fabsf(f.y0 - P->y) <= P->h / 2 + 8;
       const bool still_on = f.down && !f.dragging && fabsf(f.x - P->x) <= P->w / 2 + 12 && fabsf(f.y - P->y) <= P->h / 2 + 12;
@@ -204,8 +250,74 @@ static int pmx_parse_pts(const char *s, float out[][2], int max_n) {
   return n;
 }
 
+static void pmx_layout_cal(const FaceScreen &S, int i, float a, const HaloView &v) {
+  const FaceLayer &L = S.layers[i];
+  FaceRun &R = S.run[i];
+  CalRun *C = R.cal;
+  if (!C) return;
+  const float bx = face_base_x(L) + L.dx, by = face_base_y(L) + L.dy;
+  R.ax = bx, R.ay = by;
+  R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
+  struct tm t = {};
+  if (halo_clock_valid()) {
+    const time_t now = time(nullptr) + fc_offset;
+    localtime_r(&now, &t);
+  } else {
+    t.tm_year = 116, t.tm_mon = 9, t.tm_mday = 16, t.tm_wday = 1;
+  }
+  const int year = t.tm_year + 1900, mon = constrain(t.tm_mon, 0, 11);
+  static const int MDAYS[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+  const int dim = MDAYS[mon] + (mon == 1 && leap ? 1 : 0);
+  const int mday = constrain(t.tm_mday, 1, dim);
+  const int mon0 = (t.tm_wday + 6) % 7;
+  const int start_col = (mon0 - ((mday - 1) % 7) + 7) % 7;
+  static const char *const CAL_MON[12] = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+                                          "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
+  static const char *const CAL_WK[7] = {"M", "T", "W", "T", "F", "S", "S"};
+  strlcpy(C->month, CAL_MON[mon], sizeof(C->month));
+  if (!C->mids_ok) {
+    C->mids_ok = true;
+    C->m_hd = L.font ? halo_text_mid(*L.font, "OCTOBER") : 0;
+    C->m_wk = L.font2 ? halo_text_mid(*L.font2, "MTWFS") : 0;
+    C->m_d = L.font2 ? halo_text_mid(*L.font2, "0123456789") : 0;
+  }
+  const float s = fminf(HALO_W / 240.0f, HALO_H / 280.0f) * L.k;
+  const float cw = 212.0f * s, ch = 244.0f * s, cx0 = bx - cw * 0.5f, top = by - ch * 0.5f;
+  const float colW = cw / 7.0f, rowH = 32.5f * s;
+  C->x = bx, C->y = by, C->w = cw, C->h = ch;
+  int n = 0;
+  if (L.font) pmx_text(C->it[n++], *L.font, C->month, C->m_hd, 0, cx0 + colW * 0.20f, top + 12.0f * s, s, L.color, a, &halo_black, v);
+  const float y_wk = top + 44.0f * s;
+  if (L.font2) {
+    for (int c = 0; c < 7; c++) {
+      pmx_text(C->it[n++], *L.font2, CAL_WK[c], C->m_wk, 1, cx0 + (c + 0.5f) * colW, y_wk, s,
+               c < 5 ? L.color2 : L.color3, a, &halo_black, v);
+    }
+  }
+  const int tslot = start_col + mday - 1, tr = tslot / 7, tc = tslot % 7;
+  const float y0 = top + 76.0f * s, hcx = cx0 + (tc + 0.5f) * colW, hcy = y0 + tr * rowH;
+  HaloItem &hi = C->it[n++];
+  hi.kind = HI_CIRCLE, hi.x = hcx, hi.y = hcy, hi.r = 14.0f * s, hi.scale = 1;
+  hi.color = L.color, hi.alpha = a, hi.on_black = true, hi.on = nullptr;
+  halo_view_commit(hi, v);
+  if (L.font2) {
+    for (int d = 1; d <= dim; d++) {
+      const int slot = start_col + d - 1, r = slot / 7, c = slot % 7;
+      snprintf(C->days[d], sizeof(C->days[d]), "%d", d);
+      const bool today = d == mday;
+      pmx_text(C->it[n++], *L.font2, C->days[d], C->m_d, 1, cx0 + (c + 0.5f) * colW, y0 + r * rowH, s,
+               today ? 0xFFFFFFu : (c < 5 ? L.color2 : L.color3), a, today ? &hi : &halo_black, v);
+    }
+  }
+  C->used = n;
+  R.box[0] = bx - cw * 0.5f - 4.0f * s, R.box[1] = by - ch * 0.5f - 2.0f * s;
+  R.box[2] = bx + cw * 0.5f + 4.0f * s, R.box[3] = by + ch * 0.5f + 4.0f * s;
+}
+
 static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
   const FaceLayer &L = S.layers[i];
+  if (L.kind == FL_CALENDAR) return pmx_layout_cal(S, i, a, v);
   FaceRun &R = S.run[i];
   PrRun *P = R.pr;
   if (!P) return;
@@ -519,6 +631,11 @@ static void pmx_layout(FaceScreen &S, int i, float a, const HaloView &v) {
 }
 
 static void pmx_draw(const FaceScreen &S, int i) {
+  if (S.layers[i].kind == FL_CALENDAR) {
+    const CalRun *C = S.run[i].cal;
+    if (C) for (int j = 0; j < C->used; j++) halo_item_draw(C->it[j]);
+    return;
+  }
   const PrRun *P = S.run[i].pr;
   if (!P) return;
   for (int j = 0; j < P->used; j++) halo_item_draw(P->it[j]);

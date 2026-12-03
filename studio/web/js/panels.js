@@ -75,6 +75,7 @@ export const ICON = {
   gauge: '<svg viewBox="0 0 16 16"><path d="M3.2 11.8a5.8 5.8 0 1 1 9.6 0"/><path d="M8 8.5l2.6-2.8"/><circle cx="8" cy="8.5" r=".9"/></svg>',
   text: '<svg viewBox="0 0 16 16"><path d="M3 4h10M8 4v9M5.5 13h5"/></svg>',
   shape: '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>',
+  calendar: '<svg viewBox="0 0 16 16"><rect x="2.2" y="3" width="11.6" height="10.8" rx="1.8"/><path d="M2.2 6.5h11.6M5.2 1.8v2.2M10.8 1.8v2.2"/><circle cx="5.4" cy="10.2" r="1.2" fill="currentColor" stroke="none"/></svg>',
   wxdigits: '<svg viewBox="0 0 16 16"><path d="M1.5 6a2 2 0 1 1 3.4 1.4L1.5 12h4M10 12V4L7.5 9.5H12"/><circle cx="14" cy="4.5" r="1.2"/></svg>',
   wxcurve: '<svg viewBox="0 0 16 16"><path d="M1.5 11c2-4 3.5-6 5.5-6s2.5 3 4.5 3 2.5-1.5 3-2.5M1.5 14h13"/></svg>',
   wxbaro: '<svg viewBox="0 0 16 16"><path d="M2.5 11a5.5 5.5 0 1 1 11 0M8 11l3-4"/><circle cx="8" cy="11" r="1"/></svg>',
@@ -213,7 +214,7 @@ export const SHELVES = {
   face: [
     { name: 'Clock', icon: 'clock', items: ['clock', 'pDotClock', ...CLOCK_LOOKS.map(([k]) => 'pc' + k[0].toUpperCase() + k.slice(1))] },
     { name: 'Controls', icon: 'btn', items: ['shape', 'text', 'status', 'btn', 'gauge'] },
-    { name: 'Date', icon: 'date', items: ['date', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame'] },
+    { name: 'Date', icon: 'date', items: ['date', 'calendar', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame'] },
     { name: 'Weather', icon: 'weather', items: ['weather', 'pWxArc', 'pForecast', ...WXW] },
     { name: 'Steps', icon: 'steps', items: ['steps', 'pStepsRing', 'pStepsArc'] },
     { name: 'Battery', icon: 'battery', items: ['pBatRing', 'pBatArc'] },
@@ -1867,6 +1868,14 @@ function layerProps(stage, l) {
         toggle(!!l.pill, (on) => change(() => { l.pill = on; }, { structure: true }), 'Border')) : null,
       color(sh === 'line' || sh === 'path' || sh === 'ring' ? 'Stroke color' : 'Fill color', () => l.color, upd('color'), 'color'),
       l.pill && sh !== 'line' && sh !== 'path' ? color(sh === 'ring' ? 'Track color' : 'Border color', () => l.color2, upd('color2'), 'color2') : null));
+  } else if (l.type === 'calendar') {
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Calendar'),
+      scale('Size'),
+      slider('Month size', () => l.size, upd('size'), { min: 10, max: 40, unit: 'px', key: 'size' }),
+      slider('Day size', () => l.size2, (v, k) => upd('size2')(Math.round(v), k), { min: 8, max: 32, unit: 'px', key: 'size2' }),
+      color('Month & today', () => l.color, upd('color'), 'color'),
+      color('Weekdays', () => l.color2, upd('color2'), 'color2'),
+      color('Weekends', () => l.color3, upd('color3'), 'color3')));
   } else {
     groups.push(text('Text', color('Color', () => l.color, upd('color'), 'color')));
   }
@@ -1877,7 +1886,7 @@ function layerProps(stage, l) {
 // The time the watch shows — the same for all its clocks and dates: from Wi-Fi (the Wi-Fi function) or from the
 // computer (over USB after Flash), the zone, 12 or 24 hours. Wi-Fi picked — the Wi-Fi window (wifi.js): the networks
 // the board sees, a password, Save — and only then Wi-Fi is on
-const TIMED = new Set(['date', 'clock', 'arc']);
+const TIMED = new Set(['date', 'clock', 'arc', 'calendar']);
 function timeGroup() {
   return h('div', { class: 'group' }, h('h3', {}, 'Time'),
     segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],

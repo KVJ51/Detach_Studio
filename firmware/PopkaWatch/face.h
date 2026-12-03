@@ -107,7 +107,8 @@ enum : uint8_t {
   FL_BTN,       // interactive Material 3 pill button: links or hardware chime/AOD/lock/sleep (premium.h)
   FL_GAUGE,     // radial 270-degree telemetry arc gauge: battery, steps, CPU, RAM, temp (premium.h)
   FL_TEXT,      // freeform multi-font custom text block on any page (premium.h)
-  FL_SHAPE      // geometric shapes, dividers, stars and vector paths (premium.h)
+  FL_SHAPE,     // geometric shapes, dividers, stars and vector paths (premium.h)
+  FL_CALENDAR   // live monthly grid calendar matching current date (premium.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -212,6 +213,7 @@ struct FaceRun {
   struct DvRun *dv;        // About's card and screens, Power: their items, chart, words (device.h)
   struct RdPart *rd;       // a part of the Radio's main screen: its items, what it draws itself (radio.h; in PSRAM)
   struct PrRun *pr;        // premium components (premium.h: FL_STATUS, FL_BTN, FL_GAUGE)
+  struct CalRun *cal;      // live month calendar grid (premium.h: FL_CALENDAR)
 #if HAS_SCLOCK
   struct ScRun *sc;        // a clock of sclock.h: its other rolls, items, what it draws itself
 #endif
@@ -315,13 +317,13 @@ static int nav_scr[NAV_LEVELS] = {MAIN_SCREEN, -1, -1, -1, -1};  // the screen o
 // HaloWatch's place of each kind: the date and the clock are centered on the screen by their middle (the clock — by
 // its colon), the pill — by its center
 static float face_base_x(const FaceLayer &L) {
-  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CX;
+  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE || L.kind == FL_CALENDAR) return CX;
   return CX;
 }
 static float face_base_y(const FaceLayer &L) {
   if (L.kind == FL_STATUS) return 54.0f;
   if (L.kind == FL_BTN) return 352.0f;
-  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CY;
+  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE || L.kind == FL_CALENDAR) return CY;
   return L.kind == FL_DATE ? FACE_DATE_Y : L.kind == FL_CLOCK ? FACE_TIME_Y : PILL_Y;  // (steps — where the pill is)
 }
 #else
@@ -351,13 +353,13 @@ static float face_base_y(const FaceLayer &L) {
 #define RH_CLOCK_Y 282.0f
 #endif
 static float face_base_x(const FaceLayer &L) {
-  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CX;
+  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE || L.kind == FL_CALENDAR) return CX;
   return L.kind == FL_DATE ? RH_MARGIN : L.kind == FL_WEATHER ? W - RH_MARGIN : CX;
 }
 static float face_base_y(const FaceLayer &L) {
   if (L.kind == FL_STATUS) return HALO_H <= 320 ? 18.0f : 28.0f;
   if (L.kind == FL_BTN) return HALO_H * 0.78f;
-  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CY;
+  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE || L.kind == FL_CALENDAR) return CY;
   return L.kind == FL_CLOCK ? RH_CLOCK_Y : RH_LINE_Y;
 }
 #endif
