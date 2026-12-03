@@ -489,13 +489,23 @@ export function toGames(stage, kind) {
   if (state.screen !== games.id) state.screen = games.id, emit('screen');
 }
 
+function newLayersBatch(parts, s) {
+  const created = [], tmp = { id: s.id, layers: [...s.layers] };
+  for (const [kind, look] of parts) {
+    const l = newLayer(kind, look, tmp);
+    tmp.layers.push(l);
+    created.push(l);
+  }
+  return created;
+}
+
 // A ready piece of a face (state.js FACE_PRESETS): its layers onto the active screen, in their looks
 function presetCard(stage, key) {
   const p = FACE_PRESETS[key];
   const b = h('button', { class: 'tool', title: `${p.name} — ${KINDS[p.parts[0][0]].sub}. Click: onto the active screen` },
     thumb('preset:' + key, ICON[p.icon], apart(p.parts)), p.name);
   b.addEventListener('click', () => {
-    const s = activeScreen(), ls = p.parts.map(([kind, look]) => newLayer(kind, look, s)), shifts = roomFor(p.parts[0][0], s);
+    const s = activeScreen(), ls = newLayersBatch(p.parts, s), shifts = roomFor(p.parts[0][0], s);
     if (!p.parts.every(([kind]) => allowedOn(kind, s))) return;  // (the Radio's screen: its own parts only)
     change(() => { s.layers.push(...ls), shifts(); }, { structure: true });
     select({ type: 'layer', id: ls[ls.length - 1].id });
@@ -687,9 +697,14 @@ export function arrangeIcons(stage, s, mode = 'grid3', style = null) {
   const convertStyle = style || 'badge';
   change(() => {
     if (hasCards) {
-      s.layers = s.layers
-        .filter((l) => l.type !== 'scroll' && l.type !== 'edge')
-        .map((l) => (l.type === 'card' || l.type === 'devcard' ? cardIconLayer(l, s, convertStyle) : l));
+      const next = [], tmp = { id: s.id, layers: [] };
+      for (const l of s.layers) {
+        if (l.type === 'scroll' || l.type === 'edge') continue;
+        const item = (l.type === 'card' || l.type === 'devcard') ? cardIconLayer(l, tmp, convertStyle) : l;
+        next.push(item);
+        tmp.layers.push(item);
+      }
+      s.layers = next;
     }
     const btns = s.layers.filter((l) => !l.hidden && l.type === 'btn');
     if (!btns.length) return;

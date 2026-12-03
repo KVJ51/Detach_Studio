@@ -1199,7 +1199,12 @@ export class Stage {
   addPreset(key, s, x, y) {
     const p = FACE_PRESETS[key];
     if (!p || !s || !p.parts.every(([kind]) => allowedOn(kind, s))) return;
-    const ls = p.parts.map(([kind, look]) => newLayer(kind, look, s));
+    const ls = [], tmp = { id: s.id, layers: [...s.layers] };
+    for (const [kind, look] of p.parts) {
+      const nl = newLayer(kind, look, tmp);
+      tmp.layers.push(nl);
+      ls.push(nl);
+    }
     if (x !== undefined && ls.length === 1) {
       const l = ls[0];
       if (!RADIAL.has(l.type) && !KINDS[l.type].fixed) {

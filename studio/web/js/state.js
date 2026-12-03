@@ -1289,11 +1289,35 @@ function gone() {
   emit('gone');
 }
 
+function fixDuplicateIds(p) {
+  const seen = new Set();
+  let n = 0;
+  for (const s of p.screens) {
+    if (!s.id || seen.has(s.id)) {
+      let k = 1;
+      while (seen.has((s.id || 'screen') + '_' + k)) k++;
+      s.id = (s.id || 'screen') + '_' + k;
+      n++;
+    }
+    seen.add(s.id);
+    for (const l of s.layers) {
+      if (!l.id || seen.has(l.id)) {
+        let k = 1;
+        while (seen.has(l.type + k)) k++;
+        l.id = l.type + k;
+        n++;
+      }
+      seen.add(l.id);
+    }
+  }
+  return n;
+}
+
 function adopt(project, note) {
   state.rev = project.rev;
   delete project.rev;
   state.project = project;
-  if (dropUnknown(project) + dropPlaceholders(project) + splitSteps(project) + headFirst(project)) save();  // (an old page in another window may still make them)
+  if (fixDuplicateIds(project) + dropUnknown(project) + dropPlaceholders(project) + splitSteps(project) + headFirst(project)) save();  // (an old page in another window may still make them)
   fixSelection();
   sync.note = note;
   emit('project'), emit('structure'), emit('select');
@@ -1341,7 +1365,7 @@ async function fetchProject(pid) {
     }
   }
   state.screen = p.screens[0].id;
-  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p)) save();
+  if (fixDuplicateIds(p) + dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p)) save();
   try { localStorage.setItem('popka.project', pid); } catch (e) { /* not kept: the newest one next time */ }
   return true;
 }
