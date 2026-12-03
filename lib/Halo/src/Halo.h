@@ -86,6 +86,7 @@ typedef int (*HaloAudioFill)(int16_t *buf, int n);
 bool halo_audio_begin(HaloAudioFill fill, int sample_rate = 22050);
 void halo_audio_volume(int v);  // 0..100 (громкость кодека; 60 — как в AmoledAudio)
 int halo_audio_get_volume();
+void halo_buzz(uint16_t freq, uint16_t ms);  // non-blocking tone on boards with a buzzer (no-op otherwise)
 // Микрофоны: АЦП ES7210 (I2C 0x40) на той же шине I2S, что и динамик (полный дуплекс, одни такты) — запись и
 // воспроизведение вместе. halo_mic_begin запускает шину сам (если звука ещё нет — с этой частотой), иначе пишет на её
 // частоте: возвращает частоту, 0 — не вышло (~4 мс I2C; шину с нуля — ещё ~4). Отсчёты (моно, 16 бит, один из двух

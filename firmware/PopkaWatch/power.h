@@ -167,6 +167,13 @@ static void pw_button(int btn, int fn, bool held, int64_t now) {
 static void power_tick(float dt) {
   const HaloFinger &f = halo_finger;
   const int64_t now = esp_timer_get_time();
+  if (pmx_power_req >= 0) {
+    const int act = pmx_power_req;
+    pmx_power_req = -1;
+    if (act == PMX_ACT_AOD) pw_aod_on = !pw_aod_on, LOG("aod: %s (button)\n", pw_aod_on ? "on" : "off");
+    else if (act == PMX_ACT_LOCK) pw_button(1, FN_LOCK, false, now);
+    else if (act == PMX_ACT_SLEEP) pw_fade(false);
+  }
   const bool moved = pw_wake_raise && halo_motion_count() != pw_motion;  // (Raise off: motion is nothing)
   if (f.down || moved || settings_busy()) pw_active_us = now;  // touched, moved, recording or playing — not idle
   pw_motion = halo_motion_count();

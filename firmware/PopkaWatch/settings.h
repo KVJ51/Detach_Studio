@@ -383,9 +383,9 @@ static void bt_upper(char *s) {
 
 // Text by the middle of its letters at y; align 0 — x is the left edge, 1 — the middle
 static void bt_text(HaloItem &it, const HaloFont &f, const char *s, float mid, float x, float y, uint32_t color,
-                    int align, const HaloView &v, float alpha = 1) {
+                    int align, const HaloView &v, float alpha = 1, float scale = 1) {
   it.kind = HI_TEXT, it.font = &f, it.text = s, it.align = align, it.color = color, it.on_black = true;
-  it.on = &halo_black, it.x = x, it.y = y + (f.line / 2.0f - mid), it.scale = 1, it.alpha = alpha, it.spacing = 0;
+  it.on = &halo_black, it.x = x, it.y = y + (f.line / 2.0f - mid) * scale, it.scale = scale, it.alpha = alpha, it.spacing = 0;
   halo_view_commit(it, v);
 }
 // The words along the arc, baked again when they change (bt_tick: ~3 ms each — not in the frame the screen opens)
@@ -531,15 +531,17 @@ static void battery_draw() {
   halo_item_draw(bt_pct_t), halo_item_draw(bt_line1_t), halo_item_draw(bt_line2_t), halo_item_draw(bw_bot);
 }
 #elif defined(HALO_SQUARE)
-// The square (variant 1B of web/mockups/square-battery.html): the title and the state; the percent with how long it
-// lasts and what it cost beside it; under them the last 24 hours — a bar every 30 min from the history the board keeps
-// (bh: the round watch kept it for its forecast only), dark green where it was on USB, bright since it was unplugged;
-// for how long at the bottom. The bars are three masks (a color each: on USB, on battery before, since the unplug)
-// baked when a slot changes: as 48 items they cost 8.5 ms a frame on each core while the screen moved in.
+#ifdef HALO_BOARD_LCD169  // 240 × 280: scaled battery stats + 24 h bar chart
+#define BQ_X0 12.0f
+#define BQ_X1 (HALO_W - 44.0f)
+#define BQ_Y0 128.0f
+#define BQ_Y1 (HALO_H - 44.0f)
+#else
 #define BQ_X0 16.0f      // the chart: the bars' box
 #define BQ_X1 434.0f
 #define BQ_Y0 196.0f
 #define BQ_Y1 384.0f
+#endif
 #define BQ_GRID 0x26282C
 #define BQ_USB 0x3E7D52  // a slot on USB
 #define BQ_OLD 0x5FAE79  // on battery before the last unplug
@@ -643,6 +645,23 @@ static void battery_layout(const HaloView &v) {
   else snprintf(bt_pct, sizeof(bt_pct), "--");
   const char *dot = strstr(bt_top, " \xC2\xB7 ");  // (the state, without the time: the time is at the top right)
   snprintf(bq_state, sizeof(bq_state), "%.*s", dot ? (int)(dot - bt_top) : (int)strlen(bt_top), bt_top);
+#ifdef HALO_BOARD_LCD169
+  bt_text(bq_title, gl_r_title, "Battery", bq_mid_title, RG_PAD, RG_TITLE_Y, GL_TEXT, 0, v);
+  bq_caps(bq_state_t, bq_state, 12, 46, 0, v);
+  const float dy = bt_line2[0] ? 0 : 10;
+  bt_text(bt_pct_t, gl_n92, bt_pct, bt_mid_pct, 12, 92, has ? GL_TEXT : GL_DIM, 0, v, 1, 0.58f);
+  bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, 126, 78 + dy, bt_c1, 0, v, 1, 0.72f);
+  bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, 126, 98, GL_DIM, 0, v, bt_line2[0] ? 1 : 0, 0.75f);
+  for (int j = 0; j < 3; j++) {  // the 0, 50 and 100 % lines, their words at the right
+    const float y = BQ_Y1 - (BQ_Y1 - BQ_Y0) * j / 2;
+    HaloItem &g = bq_grid[j];
+    g.kind = HI_RRECT, g.x = (BQ_X0 + BQ_X1) / 2, g.y = y, g.w = BQ_X1 - BQ_X0, g.h = 1.5f, g.r = 0.75f, g.scale = 1;
+    g.color = BQ_GRID, g.alpha = 1, g.on_black = true, g.on = nullptr;
+    halo_view_commit(g, v);
+    bt_text(bq_glab[j], gl_c_t14, BQ_GLAB[j], bq_mid_14, HALO_W - 10, y, GL_DIM, 2, v, 1, 0.85f);
+    bt_text(bq_xlab[j], gl_c_t14, BQ_XLAB[j], bq_mid_14, j == 0 ? BQ_X0 : j == 1 ? (BQ_X0 + BQ_X1) / 2 : BQ_X1, BQ_Y1 + 14, GL_DIM, j, v, 1, 0.85f);
+  }
+#else
   bt_text(bq_title, gl_r_title, "Battery", bq_mid_title, RG_PAD, RG_TITLE_Y, GL_TEXT, 0, v);
   bq_caps(bq_state_t, bq_state, 16, 66, 0, v);
   const float dy = bt_line2[0] ? 0 : 16;  // (one line: by the percent's middle)
@@ -658,6 +677,7 @@ static void battery_layout(const HaloView &v) {
     bt_text(bq_glab[j], gl_c_t14, BQ_GLAB[j], bq_mid_14, W - 16, y, GL_DIM, 2, v);
     bt_text(bq_xlab[j], gl_c_t14, BQ_XLAB[j], bq_mid_14, j == 0 ? BQ_X0 : j == 1 ? (BQ_X0 + BQ_X1) / 2 : BQ_X1, 410, GL_DIM, j, v);
   }
+#endif
   // the bars: on USB dark, on battery before the unplug middle, since it bright (low — red)
   bq_bake();
   const uint32_t col[3] = {BQ_USB, BQ_OLD, (uint32_t)(has && !b.usb && b.percent <= 20 ? BT_RED : BT_GREEN)};
@@ -668,7 +688,7 @@ static void battery_layout(const HaloView &v) {
     q.v = (bq_sig >> (8 * c) & 255) / 256.0f;  // (not used by a mask: new bars in the same memory must redraw it)
     halo_view_commit(q, v);
   }
-  bq_caps(bq_bot, bt_bot, CX, 454, 1, v);
+  bq_caps(bq_bot, bt_bot, CX, HALO_H <= 320 ? HALO_H - 12 : 454, 1, v);
 }
 
 static void battery_draw() {

@@ -429,9 +429,11 @@ EMSCRIPTEN_KEEPALIVE int web_frame(double now_ms, int ticks) {
 
 // The finger: down (pressed or dragging) or up; x, y — in screen pixels 0..465; t_ms — when it was there (the event's
 // own time: up to a frame before the call)
+static bool web_had_touch;
 EMSCRIPTEN_KEEPALIVE void web_touch(int down, float x, float y, double t_ms) {
   page_us = fmax(page_us, t_ms * 1000);  // the page's clock only goes forward
   if (down) {
+    web_had_touch = true;
     if (!ts_down && slept) woke_touch = true;
     ts_push(x, y, (uint32_t)(t_ms * 1000));
     ts_down = true, ts_reps = 0;
@@ -486,4 +488,12 @@ EMSCRIPTEN_KEEPALIVE float web_finger_y() {
 EMSCRIPTEN_KEEPALIVE float web_nav_pull() {
   return halo_nav_pull();
 }
+}
+
+EM_JS(void, web_js_buzz, (int freq, int ms), {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__haloBuzz === 'function') globalThis.__haloBuzz(freq, ms);
+});
+
+void halo_buzz(uint16_t freq, uint16_t ms) {
+  if (web_had_touch && freq && ms) web_js_buzz(freq, ms);
 }

@@ -126,12 +126,19 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rtime": 45, "rname": 46, "rsong": 47, "rbtn": 48, "rline": 49, "rrays": 50, "rplay": 51,
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
-         "pomodoro": 62, "agent": 63}
+         "pomodoro": 62, "agent": 63, "status": 64, "btn": 65, "gauge": 66, "text": 67, "shape": 68}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
 GALLERY = ("title", "card", "edge", "scroll", "devcard")
-TAPS = ("card", "edge", "devcard")  # the gallery's parts a tap on opens a screen (halo_nav_open)
+TAPS = ("card", "edge", "devcard", "btn", "text", "shape")  # parts whose tap opens a screen (halo_nav_open)
+STATUS_LOOKS = ("pill", "bare")
+BTN_WHATS = ("link", "chime", "aod", "lock", "sleep")
+BTN_LOOKS = ("filled", "tonal")
+GAUGE_WHATS = ("bat", "steps", "cpu", "mem", "temp")
+TEXT_FONTS = ("sans", "serif", "italic", "mono", "round")
+TEXT_ALIGN = ("left", "center", "right")
+SHAPE_LOOKS = ("rect", "pill", "circle", "ring", "line", "star", "path")
 # About (device.h): what a live card or a card's screen shows (p2: DV_CPU …) — the processor, the memory, the battery,
 # the temperature, the sound, the motion
 DEVS = ("cpu", "mem", "bat", "temp", "snd", "mot")
@@ -151,7 +158,7 @@ RADIO_WHAT, RADIO_SIDES = ("stations", "volume"), ("both", "left", "right")
 RADIO_SCREEN = [("rrays", {}), ("rtime", {}), ("rname", {"dy": -2}), ("rsong", {}),  # (the user's tuning, 13 Nov 2026)
                 ("rbtn", {"name": "Stations", "dx": -65, "dy": 5}), ("rline", {}),
                 ("rbtn", {"name": "Volume", "what": "volume", "text": "VOLUME", "icon": "volume", "dx": 63, "dy": 5}), ("rplay", {})]
-WHATS = {"curve": CURVES, "devcard": DEVS, "device": DEVS, "rbtn": RADIO_WHAT}  # what a layer may show, by its kind
+WHATS = {"curve": CURVES, "devcard": DEVS, "device": DEVS, "rbtn": RADIO_WHAT, "btn": BTN_WHATS, "gauge": GAUGE_WHATS}  # what a layer may show, by its kind
 # The quick settings panel's looks (shade_rect.h SH_*; web/mockups/rect-quick.html variants 1, 3, 7, 8): the whole
 # screen (Android 16), two cards (left and right), a card in the corner, one row that pushes the home down; the round
 # board's one — Wear OS 6 (shade_round.h; web/mockups/round-quick3.html variant 23)
@@ -189,7 +196,7 @@ SC_LOOKS = {
               ("GoogleSansFlex.ttf", 40, 48, "digits", "wght=660,ROND=100", None)],
 }
 SC_NAMES = tuple(SC_LOOKS)  # (their order: SC_* in sclock.h)
-LOOKS = {"shade": SHADE_LOOKS, "sclock": SC_NAMES}  # what a layer's look may be, by its kind
+LOOKS = {"shade": SHADE_LOOKS, "sclock": SC_NAMES, "status": STATUS_LOOKS, "btn": BTN_LOOKS, "text": TEXT_FONTS, "shape": SHAPE_LOOKS}  # what a layer's look may be, by its kind
 # The weather widgets' layouts on the 7-inch board (wxwidgets.h: p3 — the index; web/mockups/weather-widgets-rect.html:
 # 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B); the round watch has one and ignores it. The digits' "band" is the
 # WT32-SC01 Plus held wide's own (wt32-widgets.html 1B): the page offers a layout only where the passport's "wxlooks"
@@ -224,7 +231,8 @@ def uses_steps(layer, rect=False):
     """The layer shows today's steps (the motion chip's pedometer runs, Raise does not wake). A rectangle has no motion chip."""
     kind = layer["type"]
     return (not rect or rect == "watch") and (kind in ("steps", "stepring", "infoline") or kind in STEPS_SCREEN
-            or (kind == "curve" and layer.get("what") in ("steps", "datesteps")))
+            or (kind == "curve" and layer.get("what") in ("steps", "datesteps"))
+            or (kind == "gauge" and layer.get("what") == "steps"))
 FX = {"zoom": "HALO_FX_ZOOM", "fade": "HALO_FX_FADE", "slide": "HALO_FX_SLIDE"}  # lib/Halo: halo_nav_face_open
 MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/studio_api.h)
 # The watch's Functions (firmware/PopkaWatch/power.h; the page: state.js FUNCTIONS — the same): Always On when idle
@@ -382,6 +390,17 @@ DEFAULTS = {
                 "color": "#9E9E9E", "color3": "#FFF8EE", "clock": True},
     "wxweek": {"look": "band", "name": "Week ahead", "scale": 0.55, "size": 16, "weight": 660, "width": 100, "spacing": 0, "size2": 14,
                "color": "#FFF8EE", "color2": "#9E9E9E", "color3": "#FF8A80"},
+    # Premium UI components (premium.h): compact status bar, tactile M3 pill button, 270-degree arc gauge
+    "status": {"name": "Status bar", "look": "pill", "scale": 1, "span": 0, "size": 13, "weight": 660, "width": 100,
+               "color": "#1A1D24", "color2": "#F2F4F8", "color3": "#6DD58C"},
+    "btn": {"name": "Action button", "what": "link", "look": "filled", "text": "Action", "icon": "bolt", "scale": 1, "span": 0,
+            "size": 15, "weight": 650, "width": 104, "spacing": 0, "color": "#254552", "color2": "#A8C7FA", "color3": "#8AD6F0"},
+    "gauge": {"name": "Arc gauge", "what": "bat", "text": "", "scale": 1, "size": 22, "weight": 660, "width": 100,
+              "size2": 10, "goal": 10000, "color": "#6DD58C", "color2": "#252930", "color3": "#FFF8EE"},
+    "text": {"name": "Text", "look": "sans", "format": "center", "text": "Hello", "pill": False,
+             "size": 22, "weight": 620, "width": 100, "spacing": 0, "color": "#FFF8EE", "color2": "#20242C"},
+    "shape": {"name": "Shape", "look": "rect", "scale": 1, "span": 100, "span2": 56, "spacing": 14, "pill": False,
+              "text": "", "color": "#4C8DFF", "color2": "#1D2432"},
 }
 PIXEL_ART = ["parrot"]  # the pixel art layers: what is around the picture (p2), its trail (p3)
 # The gallery's icons: Font Awesome (tools/fonts/fa-solid-900.ttf) at HaloWatch's ic24 size; the first five — the
@@ -577,7 +596,9 @@ CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong"
 # The weather widgets (wxwidgets.h): the main font's letters; the second font's (size2) — WXW_SMALL
 CHARS.update({"wxdigits": 'digits "°-"', "wxcurve": 'digits "°-"', "wxbaro": '"ACDEFGHILMNORSTVY "',
               "wxwear": '"ABCDEFGHIJKLMNOPQRSTUVWXYZ "', "wxbuddy": 'digits "°-"', "wxpixel": '"ACDILNOPRSTUWY "',
-              "wxweek": 'digits "°-"'})
+              "wxweek": 'digits "°-"',
+              "status": 'digits "%"', "btn": "digits latin punct", "gauge": 'digits "%.°k-"',
+              "text": "digits latin punct"})
 WXW_SMALL = {"wxdigits": "digits latin punct", "wxcurve": "digits latin", "wxbaro": 'digits "°-hPa "',
              "wxwear": "digits latin punct", "wxbuddy": '"z"', "wxweek": "latin punct"}
 RADIO_WORDS = ("rname", "rsong")
@@ -595,11 +616,11 @@ WEAR_ICONS = ("jacket", "glasses", "hoodie", "umbrella", "hat")  # what to wear 
 def icon_names(iset):
     """The icons of a set, in their order."""
     return WEAR_ICONS if iset == "wear" else WX5_ICONS if iset == "wx5" else WEATHER_ICONS
-LIMITS = {"size": (8, 300, int), "weight": (1, 1000, int), "width": (25, 151, int), "spacing": (-30, 60, int),
-          "scale": (0.3, 3, float), "radius": (60, 260, float), "dx": (-500, 500, float), "dy": (-500, 500, float),
+LIMITS = {"size": (6, 400, int), "weight": (1, 1000, int), "width": (25, 151, int), "spacing": (-30, 120, int),
+          "scale": (0.1, 5, float), "radius": (40, 260, float), "dx": (-500, 500, float), "dy": (-500, 500, float),
           "goal": (100, 100000, int), "count": (10, 200, int), "twinkle": (0, 3, float), "meteors": (0, 30, float),
-          "angle": (-180, 180, float), "rainbow": (1, 5, float), "gap": (40, 330, int), "span": (2, 466, int), "span2": (2, 466, int),
-          "size2": (8, 120, int),
+          "angle": (-180, 180, float), "rainbow": (1, 5, float), "gap": (40, 330, int), "span": (0, 466, int), "span2": (2, 466, int),
+          "size2": (6, 160, int),
           "pm_focus": (1, 90, int), "pm_short": (1, 30, int), "pm_long": (1, 60, int), "pm_after": (2, 8, int)}  # (pomodoro.h PM_ROWS)
 
 
@@ -701,7 +722,8 @@ def clean_layer(raw):
         layer["color3"] = raw["color3"]
     for key in ("text", "subtitle"):  # the gallery's fonts have Latin letters (and punctuation)
         if key in layer:
-            layer[key] = "".join(c for c in str(layer[key]) if " " <= c <= "~")[:TEXT_LEN - 1]
+            lim = 95 if kind == "shape" else TEXT_LEN - 1
+            layer[key] = "".join(c for c in str(layer[key]) if " " <= c <= "~")[:lim]
     if "sparkles" in layer:  # (before: on or off — on was "around")
         v = layer["sparkles"]
         layer["sparkles"] = v if v in SPARKLES else "off" if v is False else "screen"
@@ -713,11 +735,11 @@ def clean_layer(raw):
         layer["mood"] = "idle"
     if "sides" in layer and layer["sides"] not in RADIO_SIDES:
         layer["sides"] = DEFAULTS[kind]["sides"]
-    if "format" in layer and layer["format"] not in INFOS:
+    if "format" in layer and layer["format"] not in (TEXT_ALIGN if kind == "text" else INFOS):
         layer["format"] = DEFAULTS[kind]["format"]
     if "icon" in layer and layer["icon"] not in ICONS:
         layer["icon"] = DEFAULTS[kind]["icon"]
-    for key in ("lines", "clock", "pm_sound", "pm_auto"):  # (the weather widgets' switches; Pomodoro's)
+    for key in ("lines", "clock", "pill", "pm_sound", "pm_auto"):  # (the weather widgets' switches; shape/text pill; Pomodoro's)
         if key in layer:
             layer[key] = bool(layer[key])
     if kind == "radio":
@@ -1391,6 +1413,19 @@ def font_spec(layer, rect=False):
     kind = layer["type"]
     if kind == "sclock":
         return sc_font(layer, 0, rect)
+    if kind == "text":
+        size, weight, width = layer["size"], layer["weight"], layer["width"]
+        look = layer.get("look", "sans")
+        if look == "serif":
+            return f"InstrumentSerif-Regular.ttf  {size}  digits latin punct"
+        if look == "italic":
+            return f"InstrumentSerif-Italic.ttf  {size}  digits latin punct"
+        if look == "mono":
+            return f"JetBrainsMono.ttf  {size}  digits latin punct  @wght={weight}"
+        if look == "round":
+            return f"Nunito.ttf  {size}  digits latin punct  @wght={weight}"
+        axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
+        return f"GoogleSansFlex.ttf  {size}  digits latin punct  @{axes}"
     chars = CHARS_RECT if rect else CHARS
     if kind not in chars:
         return None
@@ -1419,6 +1454,12 @@ def font2_spec(layer, rect=False):
     if layer["type"] == "rname":  # (a long name: three lines, smaller — as 32 px is to 52)
         small = dict(layer, size=max(8, round(layer["size"] * 32 / 52)))
         return font_spec(small, rect)
+    if layer["type"] == "status":
+        return f"fa-solid-900.ttf  {max(8, int(13 * layer.get('scale', 1) + 0.5))}  0xf0e7 0xf1eb"
+    if layer["type"] == "btn" and layer.get("icon") in ICONS:
+        return f"fa-solid-900.ttf  {max(8, int(layer['size'] * 0.95 + 0.5))}  0x{ICONS[layer['icon']]:04x}"
+    if layer["type"] == "gauge":
+        return f"GoogleSansFlex.ttf  {layer.get('size2', 10)}  digits latin  @wght=660,ROND=100"
     if layer["type"] != "steps":
         return None
     return f"fa-solid-900.ttf  {int(STEPS_ICON[0] * layer['scale'] + 0.5)}  0x{STEPS_ICON[1]:04x}"
@@ -1547,7 +1588,7 @@ def cached(key, make):
 
 
 # ---------- A layer's numbers on the board: what Load writes into layers.h and Live sends (live.h) ----------
-C3_KINDS = ("steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
+C3_KINDS = ("steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek", "status", "btn", "gauge")  # those that have a third color (FaceLayer.color3)
 
 
 def layer_numbers(layer):
@@ -1590,6 +1631,18 @@ def layer_numbers(layer):
         p2 = 0 if layer.get("lines", True) else 1
     elif kind == "wxpixel":  # the time over it
         p2 = 1 if layer.get("clock", True) else 0
+    elif kind == "status":
+        p2 = STATUS_LOOKS.index(layer["look"])
+    elif kind == "btn":
+        p2, p3 = BTN_WHATS.index(layer["what"]), BTN_LOOKS.index(layer["look"])
+    elif kind == "gauge":
+        p2 = GAUGE_WHATS.index(layer["what"])
+    elif kind == "text":
+        p2 = 1 if layer.get("pill") else 0
+        p3 = TEXT_ALIGN.index(layer.get("format", "center"))
+    elif kind == "shape":
+        p2 = SHAPE_LOOKS.index(layer.get("look", "rect")) + (16 if layer.get("pill") else 0)
+        p3 = layer.get("span2", 56)
     if kind in WXLOOKS:  # its layout on the 7-inch board
         p3 = WXLOOKS[kind].index(layer["look"]) if layer.get("look") in WXLOOKS[kind] else 0
     color = lambda key: int(layer.get(key, "#000000")[1:], 16)
@@ -1643,7 +1696,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "wifiscan.h", "shade_rect.h", "shade_round.h",
-                     "sclock.h", "agent.h"):
+                     "sclock.h", "agent.h", "premium.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -1827,6 +1880,11 @@ def write_sketch(project, folder, meta=None):
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind in ("status", "btn", "gauge", "text", "shape"):  # (premium components: text, icon, third color, second font, p2, p3)
+                f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
+                icon = chr(ICONS[layer["icon"]]) if layer.get("icon") in ICONS else ""
+                text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(icon) if icon else 'nullptr'}, "
+                        f"0x{n['c3']:06X}, {f2}, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
             else:  # no text; the third color, the second font (the Steps pill's shoe, the info line's), p2, p3
                 f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
                 text = f", nullptr, nullptr, nullptr, 0x{n['c3']:06X}, {f2}, {cfloat(n['p2'])}, {cfloat(n['p3'])}"

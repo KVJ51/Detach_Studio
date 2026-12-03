@@ -11,6 +11,7 @@ import { initLive } from './live.js';
 import { initStart, startOpen, thumbSoon } from './start.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
+import { initDock } from './dock.js';
 
 const $ = (id) => document.getElementById(id);
 let stage;
@@ -55,6 +56,8 @@ async function start() {
   history();
   initBoard();
   initLive(() => setMode('edit'));
+  const dockCtrl = initDock(stage);
+  on((what) => { if (['project', 'structure', 'select', 'screen'].includes(what)) dockCtrl.sync(); });
   document.fonts.ready.then(markMode);  // (the words' widths with the page's font)
   runAll(() => stage.drawOverlay(), () => stage.showEngines());
   status();
@@ -145,7 +148,19 @@ document.addEventListener('keydown', (e) => {
   if (state.mode === 'try') return;
   const l = selected();
   if (cmd && e.key.toLowerCase() === 'd' && l) return e.preventDefault(), duplicate(l.id);
-  if (e.key === 'Escape') return select(null);
+  if (e.key === 'Enter' && stage.penPts) return e.preventDefault(), stage.commitPen(false);
+  if (e.key === 'Escape') {
+    if (stage.penPts) return stage.setTool('pen');
+    if (stage.tool !== 'select') return stage.setTool('select');
+    return select(null);
+  }
+  if (!cmd && !e.altKey && !e.shiftKey) {
+    const toolMap = { v: ['select'], h: ['hand'], k: ['scale'], r: ['shape', { shapeSub: 'rect' }], o: ['shape', { shapeSub: 'circle' }], l: ['shape', { shapeSub: 'line' }], p: ['pen'], t: ['text'], c: ['comment'] };
+    const k = e.key.toLowerCase();
+    if (toolMap[k]) return stage.setTool(...toolMap[k]);
+    if (k === 'g') { stage.showGrid = !stage.showGrid; stage.toolHook?.(); return void stage.rev++; }
+    if (k === 'f') { const s = addScreen(stage); select({ type: 'screen', id: s.id }); return stage.focus(s); }
+  }
   if ((e.key === 'Backspace' || e.key === 'Delete') && l) return e.preventDefault(), remove(l.id);
   if ((e.key === 'Backspace' || e.key === 'Delete') && state.sel?.type === 'link') {
     const l = layerById(state.sel.id);

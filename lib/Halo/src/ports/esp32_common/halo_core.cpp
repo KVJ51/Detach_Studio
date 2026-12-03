@@ -13,6 +13,8 @@
 #if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4  // nothing here depends on the board: the ESP32 family shares it
 #if defined(HALO_BOARD_WT32SC01P)
 #include "../s3_wt32sc01p/halo_wt32.h"
+#elif defined(HALO_BOARD_LCD169)
+#include "../s3_lcd169/halo_lcd169.h"
 #elif defined(HALO_BOARD_LCD4B)
 #include "../s3_lcd4b/halo_lcd4b.h"
 #elif defined(HALO_BOARD_GUITION4848)
@@ -524,5 +526,7 @@ void hc_trace_setup() {
   halo_command("trace", cmd_trace);
   halo_command("sys", cmd_sys);
 }
+
+__attribute__((weak)) void halo_buzz(uint16_t, uint16_t) {}
 
 #endif  // the ESP32 family

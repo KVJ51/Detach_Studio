@@ -36,9 +36,14 @@ const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'bat
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 export const fontKey = (l) => (l.type === 'sclock' ? scKey(l, 0) : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
-  : PILLS.has(l.type) ? `font|${l.type}|${l.scale}` : `font|${l.type}|${l.size}|${l.weight}|${l.width}`);
+  : PILLS.has(l.type) ? `font|${l.type}|${l.scale}`
+  : l.type === 'text' ? `font|text|${l.look || 'sans'}|${l.size}|${l.weight}|${l.width}`
+  : `font|${l.type}|${l.size}|${l.weight}|${l.width}`);
 const WXW_SMALL = new Set(['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxweek']);  // (the weather widgets' small words)
 const font2Key = (l) => (l.type === 'sclock' ? scKey(l, 1) : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's
+  : l.type === 'status' ? `font2|status|${l.scale}`
+  : l.type === 'btn' ? (l.icon && ICONS[l.icon] ? `font2|btn|${l.size}|${l.icon}` : null)
+  : l.type === 'gauge' ? `font2|gauge|${l.size2}`
   : WXW_SMALL.has(l.type) ? `font2|${l.type}|${l.size2}`
   : l.type === 'rname' ? `font2|rname|${l.size}|${l.weight}|${l.width}`  // (the Radio's long name: smaller, in three lines)
   : l.type === 'infoline' && l.format === 'icons' ? `font2|infoline|${l.size}`
@@ -55,8 +60,16 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   rname: (l) => l.span2 ?? l.span ?? 0,  // (the station's top line: its width)
   rbtn: (l) => (l.what === 'volume' ? 1 : 0), rrays: (l) => Math.max(0, ['both', 'left', 'right'].indexOf(l.sides)),  // (radio.h)
   wxdigits: (l) => (l.lines === false ? 1 : 0), wxpixel: (l) => (l.clock === false ? 0 : 1),  // (wxwidgets.h)
-  agent: (l) => (l.look === 'orb' ? 1 : 0) };  // (agent.h: its look)
+  agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
+  status: (l) => (l.look === 'bare' ? 1 : 0),
+  btn: (l) => Math.max(0, ['link', 'chime', 'aod', 'lock', 'sleep'].indexOf(l.what)),
+  gauge: (l) => Math.max(0, ['bat', 'steps', 'cpu', 'mem', 'temp'].indexOf(l.what)),
+  text: (l) => (l.pill ? 1 : 0),
+  shape: (l) => Math.max(0, ['rect', 'pill', 'circle', 'ring', 'line', 'star', 'path'].indexOf(l.look || 'rect')) + (l.pill ? 16 : 0) };
 const P3 = { curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
+  btn: (l) => (l.look === 'tonal' ? 1 : 0),
+  text: (l) => Math.max(0, ['left', 'center', 'right'].indexOf(l.format || 'center')),
+  shape: (l) => l.span2 ?? 56,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
@@ -284,7 +297,7 @@ export class Engine {
           if (icons === undefined) icons = was.icons;
         }
         if (font2Key(l)) {
-          font2 = this.slot('font', font2Key(l), { type: l.type, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id });
+          font2 = this.slot('font', font2Key(l), { type: l.type, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, icon: l.icon, part: 'icon', board: BOARD.id });
           if (font2 === undefined) font2 = was.font2;
         }
         this.applied.set(l.id, { font, icons, font2, font3, font4 });
@@ -342,6 +355,29 @@ export class Engine {
     }
   }
 }
+
+// WebAudio preview for halo_buzz (piezo chime & button feedback in Try mode)
+let audioCtx = null;
+globalThis.__haloBuzz = (freq, ms) => {
+  try {
+    if (document.visibilityState !== 'visible') return;
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const now = audioCtx.currentTime, dur = Math.min(2, Math.max(0.01, ms / 1000));
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  } catch {}
+};
 
 // All copies on one display clock
 export const engines = new Set();

@@ -12,6 +12,7 @@ import {
   savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS,
+  STATUS_LOOKS, BTN_WHATS, BTN_LOOKS, GAUGE_WHATS, CUSTOM_FACES, TEXT_FONTS, TEXT_ALIGNS, SHAPE_LOOKS,
 } from './state.js';
 import { thumb } from './previews.js';
 import { openWifi, needWifi } from './wifi.js';
@@ -68,6 +69,11 @@ const ICON = {
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
   dotclock: '<svg viewBox="0 0 16 16"><path d="M3 5h.01M3 8h.01M3 11h.01M6 5h.01M6 11h.01M8 6.5h.01M8 9.5h.01M10 5h.01M10 8h.01M10 11h.01M13 5h.01M13 8h.01M13 11h.01"/></svg>',
   agent: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.8 7h.01M10.2 7h.01M5.9 10c1.2 1 3 1 4.2 0"/></svg>',
+  status: '<svg viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7" rx="3.5"/><path d="M4.5 8h.01M10.5 7v2M12 8h0"/></svg>',
+  btn: '<svg viewBox="0 0 16 16"><rect x="2" y="4.5" width="12" height="7" rx="3.5"/><path d="M6 8h4"/></svg>',
+  gauge: '<svg viewBox="0 0 16 16"><path d="M3.2 11.8a5.8 5.8 0 1 1 9.6 0"/><path d="M8 8.5l2.6-2.8"/><circle cx="8" cy="8.5" r=".9"/></svg>',
+  text: '<svg viewBox="0 0 16 16"><path d="M3 4h10M8 4v9M5.5 13h5"/></svg>',
+  shape: '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>',
   wxdigits: '<svg viewBox="0 0 16 16"><path d="M1.5 6a2 2 0 1 1 3.4 1.4L1.5 12h4M10 12V4L7.5 9.5H12"/><circle cx="14" cy="4.5" r="1.2"/></svg>',
   wxcurve: '<svg viewBox="0 0 16 16"><path d="M1.5 11c2-4 3.5-6 5.5-6s2.5 3 4.5 3 2.5-1.5 3-2.5M1.5 14h13"/></svg>',
   wxbaro: '<svg viewBox="0 0 16 16"><path d="M2.5 11a5.5 5.5 0 1 1 11 0M8 11l3-4"/><circle cx="8" cy="11" r="1"/></svg>',
@@ -173,6 +179,9 @@ const LINE_PLACES = [['-90', 'Top left'], ['0', 'Top'], ['90', 'Top right'], ['-
 const SCREEN_CARDS = {
   fwhole: { name: 'HaloWatch', icon: 'whole', kind: 'face', sub: FACE_SUB },
   fours: { name: 'Four sides', icon: 'whole', kind: 'foursides', sub: 'The clock, and the weekday, the date, the weather and the steps along the four sides — becomes the watch face in place of the one before' },
+  cyberorb: { name: 'Cyber Orb', icon: 'agent', kind: 'cyberorb', rectOnly: true, sub: 'Starfield, glowing battery perimeter ring, AI orb core and chime button' },
+  telemetry: { name: 'Telemetry Pro', icon: 'gauge', kind: 'telemetry', rectOnly: true, sub: 'Live CPU, RAM and chip temperature radial gauges under a crisp clock' },
+  minglass: { name: 'Minimal Glass', icon: 'clock', kind: 'minglass', rectOnly: true, sub: 'Clean hairline timepiece with bare status header, weather line and button' },
   fempty: { name: 'Empty', icon: 'empty', kind: 'blankface', sub: 'An empty watch face: nothing on it — put on it what you like (Layers) — in place of the one before' },
   fscreen: { name: 'Watch face', icon: 'clock', kind: 'face', sub: FACE_SUB },
   gscreen: { name: 'Gallery', icon: 'gallery', kind: 'gallery', get sub() {  // (the project's swipes: up or to the left)
@@ -189,11 +198,12 @@ if (!ROUND) {
 // A folder's tiles by category (the column at the left of its content: a click shows that category's tiles)
 const SHELVES = {
   faces: [
-    { name: 'Built-in', icon: 'watch', items: ['fwhole', 'fours', 'fempty'] },
+    { name: 'Built-in', icon: 'watch', items: ['fwhole', 'fours', 'cyberorb', 'telemetry', 'minglass', 'fempty'] },
     { name: 'Saved', icon: 'saved', items: [] },  // (the project's own faces and Add: savedFaces)
   ],
   face: [
     { name: 'Clock', icon: 'clock', items: ['clock', 'pDotClock', ...CLOCK_LOOKS.map(([k]) => 'pc' + k[0].toUpperCase() + k.slice(1))] },
+    { name: 'Controls', icon: 'btn', items: ['shape', 'text', 'status', 'btn', 'gauge'] },
     { name: 'Date', icon: 'date', items: ['date', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame'] },
     { name: 'Weather', icon: 'weather', items: ['weather', 'pWxArc', 'pForecast', ...WXW] },
     { name: 'Steps', icon: 'steps', items: ['steps', 'pStepsRing', 'pStepsArc'] },
@@ -265,7 +275,7 @@ function onWatch(b, where) {
 // A folder's categories: how many each holds and its tiles (Faces → Saved: the project's own faces, then Add)
 const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
-const fits = (key) => (SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
+const fits = (key) => (SCREEN_CARDS[key] ? (!SCREEN_CARDS[key].rectOnly || !ROUND) && allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
     : allowed('layers', key));
@@ -522,7 +532,7 @@ function sectionCard(stage, kind) {
 
 function screenCard(stage, key, i) {
   const c = SCREEN_CARDS[key];
-  const face = c.kind === 'face' || c.kind === 'foursides' || c.kind === 'blankface';  // (Faces: the home's)
+  const face = c.kind === 'face' || c.kind === 'foursides' || c.kind === 'blankface' || !!CUSTOM_FACES[c.kind];  // (Faces: the home's)
   const b = h('button', { class: 'tool' + (i === 0 && key.endsWith('whole') ? ' main' : ''), title: `${c.sub}. Click: ${face ? 'it becomes the watch face' : 'a new screen on the map'}` },
     c.kind === 'empty' ? h('span', { html: ICON[c.icon] }) : thumb('screen:' + c.kind, ICON[c.icon], () => newScreen(c.kind).layers, true), c.name);
   b.addEventListener('click', () => {
@@ -541,12 +551,13 @@ export function toHomeFace(stage, kind) {
   const own = kind.startsWith('saved:') ? savedFaces().find((f) => 'saved:' + f.id === kind) : null;
   if (kind.startsWith('saved:') && !own) return;
   const hm = home(), was = hm.name, old = hm.layers;
-  const title = own ? own.name : BOARD.home || { face: 'HaloWatch', foursides: 'Four sides', blankface: 'Watch face' }[kind];
+  const title = own ? own.name : CUSTOM_FACES[kind] ? SCREEN_CARDS[kind]?.name || 'Face' : BOARD.home || { face: 'HaloWatch', foursides: 'Four sides', blankface: 'Watch face' }[kind];
   const part = (l) => l.type + ':' + (l.what || '');
   hm.layers = [];  // (made on the home itself, one by one: each new layer's id counts the ones before it)
   if (own) hm.layers = faceLayers(own, hm);
   else if (kind !== 'blankface') {  // (Empty: no layers — what the face gets is added from Layers)
-    for (const [type, look] of kind === 'foursides' ? FOUR_SIDES : FACE_SCREEN.map((t) => [t, null])) hm.layers.push(newLayer(type, look, hm));
+    const defs = CUSTOM_FACES[kind] || (kind === 'foursides' ? FOUR_SIDES : FACE_SCREEN.map((t) => [t, null]));
+    for (const [type, look] of defs) hm.layers.push(newLayer(type, look, hm));
   }
   const ls = hm.layers;
   hm.layers = old;
@@ -1362,12 +1373,12 @@ function layerProps(stage, l) {
       num('Y', () => base()[1] + l.dy, (v, k) => upd('dy')(v - base()[1], k), { key: 'y' }))));
   }
   const text = (title, ...extra) => h('div', { class: 'group' }, h('h3', {}, title),
-    slider('Size', () => l.size, upd('size'), { min: 8, max: 300, unit: 'px', key: 'size' }),
+    slider('Size', () => l.size, upd('size'), { min: 6, max: 400, unit: 'px', key: 'size' }),
     slider('Weight', () => l.weight, upd('weight'), { min: 100, max: 1000, step: 10, key: 'weight' }),
     slider('Width', () => l.width, upd('width'), { min: 25, max: 151, key: 'width' }),
     slider('Spacing', () => l.spacing, upd('spacing'), { min: -20, max: 40, unit: 'px', key: 'spacing' }),
     ...extra);
-  const scale = (label) => slider(label, () => Math.round(l.scale * 100), (v, k) => upd('scale')(Math.round(v) / 100, k), { min: 30, max: 300, unit: '%', key: 'scale' });
+  const scale = (label) => slider(label, () => Math.round(l.scale * 100), (v, k) => upd('scale')(Math.round(v) / 100, k), { min: 10, max: 500, unit: '%', key: 'scale' });
   // A turn round the screen's middle, 0–360° clockwise from the top (kept as -180…180, as the firmware takes it); its
   // place (Position) — once the board's code has drawn it there
   const turn = () => slider('Rotation', () => (Math.round(l.angle ?? 0) + 360) % 360, (v, k) => {
@@ -1420,13 +1431,13 @@ function layerProps(stage, l) {
       text('Text', color('Color', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'stepring') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Ring'), scale('Thickness'),
-      slider('Radius', () => l.radius, upd('radius'), { min: 100, max: 230, unit: 'px', key: 'radius' }),
+      slider('Radius', () => l.radius, upd('radius'), { min: 40, max: 230, unit: 'px', key: 'radius' }),
       num('Goal', () => l.goal, (v, k) => stepsSet('goal')(Math.round(v), k), { step: 500, min: 100, max: 100000, key: 'goal' }),
       color('Accent', () => l.color, stepsSet('accent'), 'color'),
       color('Track', () => l.color2, upd('color2'), 'color2')));
   } else if (l.type === 'batring') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Ring'), scale('Thickness'),
-      slider('Radius', () => l.radius, upd('radius'), { min: 100, max: 230, unit: 'px', key: 'radius' }),
+      slider('Radius', () => l.radius, upd('radius'), { min: 40, max: 230, unit: 'px', key: 'radius' }),
       color('Accent', () => l.color, upd('color'), 'color'),
       color('Track', () => l.color2, upd('color2'), 'color2')));
   } else if (l.type === 'weekarc') {
@@ -1586,8 +1597,8 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Duration'),
       mins('Focus', 'pm_focus', 90), mins('Short break', 'pm_short', 30), mins('Long break', 'pm_long', 60),
       slider('Long break after', () => l.pm_after, (v, k) => upd('pm_after')(Math.round(v), k), { min: 2, max: 8, unit: '', key: 'pm_after', wide: true })),
-      // (a board without a speaker — no Speaker in its passport's "has", the WT32: no Sound, the screen flashes)
-      h('div', { class: 'group' }, h('h3', {}, 'Notifications'), (BOARD.has || []).includes('Speaker') ? sw('Sound', 'pm_sound') : null, sw('Auto-start', 'pm_auto')));
+      // (a board with Speaker or Buzzer gets the Sound toggle)
+      h('div', { class: 'group' }, h('h3', {}, 'Notifications'), (BOARD.has || []).some((x) => x === 'Speaker' || x === 'Buzzer') ? sw('Sound', 'pm_sound') : null, sw('Auto-start', 'pm_auto')));
   } else if (l.type === 'video') {
     groups.push(clipsGroup(h, ICON), streamGroup(h, ICON));
   } else if (l.type === 'shade') {
@@ -1613,6 +1624,62 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Indicator'),
       color('Thumb', () => l.color, upd('color'), 'color'),
       color('Track', () => l.color2, upd('color2'), 'color2')));
+  } else if (l.type === 'status') {
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Status bar'),
+      segmented('Style', () => l.look, STATUS_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
+      scale('Size'),
+      slider('Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: 466, unit: 'px', key: 'span' }),
+      l.look !== 'bare' ? color('Pill', () => l.color, upd('color'), 'color') : null,
+      color('Icons & text', () => l.color2, upd('color2'), 'color2'),
+      color('Accent', () => l.color3, upd('color3'), 'color3')), text('Digits'));
+  } else if (l.type === 'btn') {
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Button'),
+      choice('Action', l.what, BTN_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),
+      segmented('Style', () => l.look, BTN_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
+      words('Label', 'text'),
+      iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
+      scale('Size'),
+      slider('Width (0 = auto)', () => l.span ?? 0, (v, k) => upd('span')(Math.round(v), k), { min: 0, max: 466, unit: 'px', key: 'span' }),
+      color('Fill', () => l.color, upd('color'), 'color'),
+      color('Label & icon', () => l.color2, upd('color2'), 'color2'),
+      l.look === 'tonal' ? color('Outline', () => l.color3, upd('color3'), 'color3') : null), text('Text'));
+  } else if (l.type === 'gauge') {
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Arc gauge'),
+      choice('Metric', l.what, GAUGE_WHATS, (v) => change(() => { l.what = v; }, { structure: true })),
+      words('Label (blank = auto)', 'text'),
+      l.what === 'steps' ? num('Goal', () => l.goal, (v, k) => upd('goal')(Math.round(v), k), { step: 500, min: 100, max: 100000, key: 'goal' }) : null,
+      scale('Dial size'),
+      slider('Label size', () => l.size2, (v, k) => upd('size2')(Math.round(v), k), { min: 6, max: 60, unit: 'px', key: 'size2' }),
+      color('Arc', () => l.color, upd('color'), 'color'),
+      color('Track', () => l.color2, upd('color2'), 'color2'),
+      color('Readout', () => l.color3, upd('color3'), 'color3')), text('Value'));
+  } else if (l.type === 'text') {
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Content'),
+      words('Text', 'text'),
+      choice('Font', l.look || 'sans', TEXT_FONTS, (v) => change(() => { l.look = v; }, { structure: true })),
+      segmented('Align', () => l.format || 'center', TEXT_ALIGNS, (v) => change(() => { l.format = v; }, { structure: true })),
+      color('Text color', () => l.color, upd('color'), 'color'),
+      h('div', { class: 'switch-row' }, h('label', {}, 'Background pill'),
+        toggle(!!l.pill, (on) => change(() => { l.pill = on; }, { structure: true }), 'Background pill')),
+      l.pill ? color('Pill color', () => l.color2, upd('color2'), 'color2') : null),
+      h('div', { class: 'group' }, h('h3', {}, 'Typography'),
+        slider('Size', () => l.size, upd('size'), { min: 6, max: 400, unit: 'px', key: 'size' }),
+        l.look !== 'serif' && l.look !== 'italic' ? slider('Weight', () => l.weight, upd('weight'), { min: 100, max: 1000, step: 10, key: 'weight' }) : null,
+        (l.look || 'sans') === 'sans' ? slider('Width', () => l.width, upd('width'), { min: 25, max: 151, key: 'width' }) : null,
+        slider('Spacing', () => l.spacing, upd('spacing'), { min: -20, max: 40, unit: 'px', key: 'spacing' })));
+  } else if (l.type === 'shape') {
+    const sh = l.look || 'rect';
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Geometry'),
+      choice('Shape', sh, SHAPE_LOOKS, (v) => change(() => { l.look = v; if (v === 'path' && !l.text) l.text = '-26,12;0,-22;26,12'; }, { structure: true })),
+      scale('Size'),
+      sh !== 'path' ? slider(sh === 'circle' || sh === 'ring' || sh === 'star' ? 'Diameter' : 'Width', () => l.span, (v, k) => upd('span')(Math.round(v), k), { min: 6, max: 466, unit: 'px', key: 'span' }) : null,
+      sh !== 'circle' ? slider(sh === 'ring' || sh === 'line' || sh === 'star' || sh === 'path' ? 'Stroke' : 'Height', () => l.span2, (v, k) => upd('span2')(Math.round(v), k), { min: 2, max: 466, unit: 'px', key: 'span2' }) : null,
+      sh === 'rect' ? slider('Corner radius', () => l.spacing, (v, k) => upd('spacing')(Math.round(v), k), { min: 0, max: 120, unit: 'px', key: 'spacing' }) : null,
+      sh === 'path' ? words('Path points', 'text') : null,
+      sh !== 'line' && sh !== 'path' ? h('div', { class: 'switch-row' }, h('label', {}, sh === 'ring' ? 'Track' : sh === 'star' ? 'Outline only' : 'Border'),
+        toggle(!!l.pill, (on) => change(() => { l.pill = on; }, { structure: true }), 'Border')) : null,
+      color(sh === 'line' || sh === 'path' || sh === 'ring' ? 'Stroke color' : 'Fill color', () => l.color, upd('color'), 'color'),
+      l.pill && sh !== 'line' && sh !== 'path' ? color(sh === 'ring' ? 'Track color' : 'Border color', () => l.color2, upd('color2'), 'color2') : null));
   } else {
     groups.push(text('Text', color('Color', () => l.color, upd('color'), 'color')));
   }

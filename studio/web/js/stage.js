@@ -98,6 +98,15 @@ export class Stage {
     });
     this.fwd = [];         // Edit: the screens left by Back, the latest last (Forward goes there)
     this.came = null;      // the screen before this one (Back goes there if it opens this one)
+    this.tool = 'select';  // 'select' | 'hand' | 'scale' | 'shape' | 'pen' | 'pencil' | 'text' | 'comment'
+    this.shapeSub = 'rect';
+    this.textFont = 'sans';
+    this.showGrid = false;
+    this.showMeasure = false;
+    this.drawKeep = false;
+    this.penPts = null;    // { sid, pts: [[x, y], ...], cur: [x, y] }
+    this.notesHook = null;
+    this.toolHook = null;
     this.bind();
     on(() => { this.rev++; });  // (anything changed — the project, the selection, the mode: the overlay draws again)
     this.rev = 0;
@@ -698,9 +707,13 @@ export class Stage {
       this.viewMoved();
     }, { passive: false });
 
-    // Map: a double click on a screen (or its name) — Edit on it (on that page). Edit: on a layer that opens a screen —
-    // Edit on that screen
+    // Map: a double click on a screen (or its name) — Edit on it (on that page). Edit: Pen commits its path; otherwise a
+    // double click on a layer that opens a screen edits that screen
     vp.addEventListener('dblclick', (e) => {
+      if (this.tool === 'pen' && this.penPts) {
+        this.commitPen(false);
+        return;
+      }
       if (state.mode === 'edit') {
         const [mx, my] = this.toMap(e), s = this.tileAt(mx, my), l = s && this.hitLayer(s, ...this.inScreen(s, mx, my));
         if (l) this.enter(l);
@@ -845,17 +858,115 @@ export class Stage {
     drawName(c, name, left + (TW * z) / 2, top, z, s === screens()[0] && open !== -2, NAME.active);
   }
 
+  setTool(tool, opts = {}) {
+    if (opts.shapeSub) this.shapeSub = opts.shapeSub;
+    if (opts.textFont) this.textFont = opts.textFont;
+    if (tool !== 'pen') this.penPts = null;
+    this.tool = tool;
+    this.toolHook?.(this);
+    this.rev++;
+  }
+
+  commitPen(close = false) {
+    const p = this.penPts;
+    this.penPts = null;
+    if (!p || p.pts.length < 2) return void (this.rev++);
+    const s = screenById(p.sid);
+    if (!s) return;
+    const pts = close ? [...p.pts, p.pts[0]] : p.pts;
+    this.commitPathLayer(s, pts);
+    if (!this.drawKeep) this.setTool('select');
+    else this.rev++;
+  }
+
+  commitPathLayer(s, rawPts, stroke = 4) {
+    const pts = simplifyPoints(rawPts, 14);
+    if (pts.length < 2) return;
+    let mnX = Infinity, mxX = -Infinity, mnY = Infinity, mxY = -Infinity;
+    for (const [x, y] of pts) mnX = Math.min(mnX, x), mxX = Math.max(mxX, x), mnY = Math.min(mnY, y), mxY = Math.max(mxY, y);
+    const cx = Math.round((mnX + mxX) / 2), cy = Math.round((mnY + mxY) / 2);
+    const enc = encodePathPoints(pts, cx, cy, 92);
+    if (!enc) return;
+    const l = newLayer('shape', {
+      name: 'Vector path', look: 'path', text: enc,
+      dx: cx - CX, dy: cy - CY, span: Math.max(12, Math.round(mxX - mnX)), span2: stroke,
+    }, s);
+    change(() => { s.layers.push(l); }, { structure: true });
+    select({ type: 'layer', id: l.id });
+  }
+
+  noteAt(sx, sy) {
+    for (const s of this.shown()) {
+      for (const n of s.notes || []) {
+        const [px, py] = this.toView(s.x + n.x, s.y + n.y);
+        if (Math.hypot(sx - px, sy - py) <= 13) return { screen: s, note: n };
+      }
+    }
+    return null;
+  }
+
   down(e) {
     if (e.button !== 0 && e.button !== 1) return;
     this.viewport.setPointerCapture(e.pointerId);
     const r = this.viewport.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
     const [mx, my] = this.toMap(e);
     const map = state.mode === 'map';
-    // The middle button or Space held — the view pans; the background: in Map it pans, in Edit it stays (a click on it
-    // just drops the selection)
     const grab = { kind: 'pan', x0: e.clientX, y0: e.clientY, vx: state.view.x, vy: state.view.y, moved: false };
+    // Middle mouse, Space held, or Hand tool: smooth pan in both Edit and Map modes
+    if (e.button === 1 || this.spaceHeld || this.tool === 'hand') {
+      this.drag = grab;
+      return;
+    }
     const pan = map ? grab : { kind: 'still', moved: false };
-    if (e.button === 1 || (this.spaceHeld && map)) return void (this.drag = map ? grab : { kind: 'still', moved: false });  // (Edit: no panning)
+    const hitNote = this.noteAt(sx, sy);
+    if (hitNote) {
+      this.notesHook?.(hitNote.screen, hitNote.note.x, hitNote.note.y, hitNote.note);
+      return;
+    }
+    if (this.tool === 'comment') {
+      const s = this.tileAt(mx, my);
+      if (s) {
+        const [px, py] = this.inScreen(s, mx, my);
+        this.notesHook?.(s, Math.round(px), Math.round(py), null);
+      }
+      return;
+    }
+    if (this.tool === 'shape' || this.tool === 'pencil' || this.tool === 'pen' || this.tool === 'text') {
+      const s = this.tileAt(mx, my);
+      if (s && !map) {
+        const [px, py] = this.inScreen(s, mx, my);
+        const snapPt = this.showGrid ? [Math.round(px / 8) * 8, Math.round(py / 8) * 8] : [Math.round(px), Math.round(py)];
+        if (this.tool === 'text') {
+          this.add('text', s, snapPt[0], snapPt[1]);
+          const created = selected();
+          if (created && created.type === 'text') change(() => { created.look = this.textFont; }, { structure: true });
+          if (!this.drawKeep) this.setTool('select');
+          return;
+        }
+        if (this.tool === 'shape') {
+          this.drag = { kind: 'drawShape', sid: s.id, x0: snapPt[0], y0: snapPt[1], x1: snapPt[0], y1: snapPt[1], moved: false };
+          return;
+        }
+        if (this.tool === 'pencil') {
+          this.drag = { kind: 'drawPencil', sid: s.id, pts: [[px, py]] };
+          return;
+        }
+        if (this.tool === 'pen') {
+          if (!this.penPts || this.penPts.sid !== s.id) {
+            this.penPts = { sid: s.id, pts: [snapPt], cur: snapPt };
+          } else {
+            const first = this.penPts.pts[0];
+            if (this.penPts.pts.length >= 3 && Math.hypot(snapPt[0] - first[0], snapPt[1] - first[1]) <= 9 / state.view.z) {
+              this.commitPen(true);
+              return;
+            }
+            this.penPts.pts.push(snapPt);
+          }
+          this.rev++;
+          return;
+        }
+      }
+    }
     const lab = this.labelAt(sx, sy);
     if (lab) {
       const s = screenById(lab.id);
@@ -872,6 +983,10 @@ export class Stage {
       if (l) {
         select({ type: 'layer', id: l.id });
         if (paged(s) && state.page !== page) state.page = page, emit('select');  // (on this page)
+        if (this.tool === 'scale' && resizable(l)) {
+          this.startResize(l, mx, my);
+          return;
+        }
         // (a part of the gallery: the list places it — selected, not moved; a title or a card — to another place in it,
         // the list still till it is let go)
         this.drag = LISTED.has(l.type) ? { kind: 'list', id: l.id, x0: mx, y0: my, box: this.boxes(s, page)[s.layers.indexOf(l)], moved: false }
@@ -900,34 +1015,93 @@ export class Stage {
         this.applyView();
         return this.viewMoved();
       }
+      if (d.kind === 'drawShape') {
+        const s = screenById(d.sid);
+        if (s) {
+          const [px, py] = this.inScreen(s, mx, my);
+          d.x1 = this.showGrid ? Math.round(px / 8) * 8 : Math.round(px);
+          d.y1 = this.showGrid ? Math.round(py / 8) * 8 : Math.round(py);
+          if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 3) d.moved = true;
+          this.rev++;
+        }
+        return;
+      }
+      if (d.kind === 'drawPencil') {
+        const s = screenById(d.sid);
+        if (s) {
+          const [px, py] = this.inScreen(s, mx, my), last = d.pts[d.pts.length - 1];
+          if (Math.hypot(px - last[0], py - last[1]) >= 3) d.pts.push([px, py]), this.rev++;
+        }
+        return;
+      }
       if (d.kind === 'tile') return this.moveTile(d, mx, my);
       if (d.kind === 'list') return this.dragInList(d, my, mx), (this.viewport.style.cursor = d.moved ? 'grabbing' : 'grab');
       if (d.kind === 'resize') return this.resizeTo(d, mx, my);
       return this.moveLayer(d, mx, my, e.altKey);
     }
-    // Hover: a name, a corner, a layer, a link
-    let cursor = 'default';
-    this.hover = null;
-    const lab = this.labelAt(sx, sy);
-    if (lab) this.hover = { type: 'label', id: lab.id, page: lab.page || 0 }, (cursor = state.mode === 'map' ? 'grab' : 'pointer');
-    else if (this.handleAt(mx, my)) cursor = 'nwse-resize';
-    else {
-      const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
-      if (l) this.hover = { type: 'layer', id: l.id }, (cursor = LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
-      else if (s && state.mode === 'map') cursor = 'grab';
-      else if (!s) {
-        const a = this.arcAt(sx, sy);
-        if (a) this.hover = { type: a.type, id: a.id }, (cursor = 'pointer');
-        else if (state.mode === 'map') cursor = 'grab';
+    if (this.tool === 'pen' && this.penPts) {
+      const s = screenById(this.penPts.sid);
+      if (s) {
+        const [px, py] = this.inScreen(s, mx, my);
+        this.penPts.cur = this.showGrid ? [Math.round(px / 8) * 8, Math.round(py / 8) * 8] : [Math.round(px), Math.round(py)];
+        this.rev++;
       }
     }
-    this.viewport.style.cursor = this.spaceHeld && state.mode === 'map' ? 'grab' : cursor;
+    // Hover: a name, a corner, a layer, a link, or active draw cursor
+    let cursor = this.tool === 'hand' ? 'grab' : this.tool === 'text' ? 'text'
+      : ['shape', 'pen', 'pencil', 'comment'].includes(this.tool) ? 'crosshair' : 'default';
+    this.hover = null;
+    if (this.noteAt(sx, sy)) cursor = 'pointer';
+    else {
+      const lab = this.labelAt(sx, sy);
+      if (lab) this.hover = { type: 'label', id: lab.id, page: lab.page || 0 }, (cursor = state.mode === 'map' ? 'grab' : 'pointer');
+      else if (this.handleAt(mx, my)) cursor = 'nwse-resize';
+      else if (this.tool === 'select' || this.tool === 'scale') {
+        const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
+        if (l) this.hover = { type: 'layer', id: l.id }, (cursor = this.tool === 'scale' ? 'nwse-resize' : LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
+        else if (s && state.mode === 'map') cursor = 'grab';
+        else if (!s) {
+          const a = this.arcAt(sx, sy);
+          if (a) this.hover = { type: a.type, id: a.id }, (cursor = 'pointer');
+          else if (state.mode === 'map') cursor = 'grab';
+        }
+      }
+    }
+    this.viewport.style.cursor = this.spaceHeld ? 'grab' : cursor;
   }
 
   up() {
     const d = this.drag;
     this.drag = null, this.guides = [];
     if (d && (d.kind === 'pan' || d.kind === 'still') && d.deselect && !d.moved) select(null);
+    if (d && d.kind === 'drawShape') {
+      const s = screenById(d.sid);
+      if (s) {
+        const sh = this.shapeSub || 'rect';
+        const rw = d.moved ? Math.max(8, Math.abs(d.x1 - d.x0)) : 86;
+        const rh = d.moved ? Math.max(sh === 'line' ? 3 : 8, Math.abs(d.y1 - d.y0)) : (sh === 'line' ? 4 : sh === 'ring' ? 8 : 50);
+        const cx = d.moved ? Math.round((d.x0 + d.x1) / 2) : d.x0;
+        const cy = d.moved ? Math.round((d.y0 + d.y1) / 2) : d.y0;
+        const span = Math.min(466, Math.round(sh === 'circle' || sh === 'ring' || sh === 'star' ? Math.max(rw, rh) : rw));
+        const span2 = Math.min(466, Math.round(sh === 'ring' ? Math.max(4, Math.min(18, Math.round(span * 0.1))) : sh === 'line' ? Math.min(20, rh) : rh));
+        const names = { rect: 'Rectangle', pill: 'Pill', circle: 'Circle', ring: 'Ring', line: 'Line', star: 'Star' };
+        const l = newLayer('shape', {
+          name: names[sh] || 'Shape', look: sh, dx: cx - CX, dy: cy - CY, span, span2,
+          spacing: sh === 'rect' ? Math.min(20, Math.round(Math.min(span, span2) * 0.22)) : 12,
+        }, s);
+        change(() => { s.layers.push(l); }, { structure: true });
+        select({ type: 'layer', id: l.id });
+        if (!this.drawKeep) this.setTool('select');
+      }
+      return;
+    }
+    if (d && d.kind === 'drawPencil') {
+      const s = screenById(d.sid);
+      if (s && d.pts.length >= 2) this.commitPathLayer(s, d.pts, 4);
+      if (!this.drawKeep) this.setTool('select');
+      this.rev++;
+      return;
+    }
     if (d && d.kind === 'list') {  // let go: at its new place (the list scrolls to it), or — a click — scrolled to it
       if (d.moved && d.to !== d.from) moveInList(d.id, d.to);
       else if (!d.moved) this.reveal();
@@ -1072,8 +1246,8 @@ export class Stage {
   resizeTo(d, mx, my) {
     const l = layerById(d.id), f = Math.hypot(mx - d.ax, my - d.ay) / d.r0;
     change(() => {
-      if ('scale' in l) l.scale = Math.max(0.3, Math.min(3, Math.round(d.scale0 * f * 100) / 100));
-      else l.size = Math.max(8, Math.min(300, Math.round(d.size0 * f)));
+      if ('scale' in l) l.scale = Math.max(0.1, Math.min(5, Math.round(d.scale0 * f * 100) / 100));
+      else l.size = Math.max(6, Math.min(400, Math.round(d.size0 * f)));
     }, { history: false });
   }
 
@@ -1112,9 +1286,14 @@ export class Stage {
     this.placePager();
     const c = this.octx, dpr = window.devicePixelRatio || 1;
     const sel = state.sel, hov = this.hover, d0 = this.drag, v = state.view;
+    const dragTag = d0 && d0.kind === 'drawShape' ? `${d0.x1},${d0.y1}`
+      : d0 && d0.kind === 'drawPencil' ? String(d0.pts.length)
+      : d0 && d0.kind === 'list' ? [d0.moved, d0.dy, d0.to, d0.line].join() : '';
+    const penTag = this.penPts ? `${this.penPts.pts.length}:${this.penPts.cur.join()}` : '';
+    const notesTag = this.shown().map((s) => (s.notes || []).map((n) => `${n.id}${n.x},${n.y}`).join(',')).join(';');
     const key = [state.mode, v.x, v.y, v.z, dpr, this.overlay.width, this.overlay.height, state.screen, state.page, this.rev,
       sel ? sel.type + sel.id : '', hov ? hov.type + hov.id + (hov.page || 0) : '', JSON.stringify(this.guides),
-      d0 && d0.kind === 'list' ? [d0.moved, d0.dy, d0.to, d0.line].join() : '', d0 ? d0.kind : ''].join('|');
+      this.tool, this.shapeSub, this.showGrid, this.showMeasure, dragTag, penTag, notesTag, d0 ? d0.kind : ''].join('|');
     if (key === this.oKey && paints === this.oPaints) return;
     const arcs = state.mode === 'try' ? [] : this.computeArcs();
     const boxes = key === this.oKey ? this.overlayBoxes(arcs) : '';
@@ -1250,9 +1429,140 @@ export class Stage {
         c.beginPath();
         c.moveTo(px - a, py), c.lineTo(px + a, py), c.moveTo(px, py - a), c.lineTo(px, py + a);
         c.stroke();
+        if (this.showMeasure) drawMeasureOverlay(c, V, screenOf(l.id), this.boxes(screenOf(l.id))[screenOf(l.id).layers.indexOf(l)]);
+      }
+    }
+    if (this.showGrid) drawGridOverlay(c, V, this.shown());
+    drawSketchOverlay(c, V, d, this.penPts, this.shapeSub);
+    drawNotesOverlay(c, V, this.shown());
+  }
+}
+
+function drawGridOverlay(c, V, shown) {
+  c.save();
+  for (const s of shown) {
+    const w = span(s);
+    c.strokeStyle = 'rgba(255,255,255,0.06)', c.lineWidth = 1;
+    c.beginPath();
+    for (let x = 20; x < w; x += 20) {
+      const [vx, y0] = V(s.x + x, s.y), [, y1] = V(s.x + x, s.y + TH);
+      c.moveTo(vx, y0), c.lineTo(vx, y1);
+    }
+    for (let y = 20; y < TH; y += 20) {
+      const [x0, vy] = V(s.x, s.y + y), [x1] = V(s.x + w, s.y + y);
+      c.moveTo(x0, vy), c.lineTo(x1, vy);
+    }
+    c.stroke();
+    c.strokeStyle = 'rgba(76,141,255,0.28)', c.setLineDash([4, 4]);
+    c.beginPath();
+    const [cx, y0] = V(s.x + w / 2, s.y), [, y1] = V(s.x + w / 2, s.y + TH);
+    const [x0, cy] = V(s.x, s.y + CY), [x1] = V(s.x + w, s.y + CY);
+    c.moveTo(cx, y0), c.lineTo(cx, y1), c.moveTo(x0, cy), c.lineTo(x1, cy);
+    c.stroke(), c.setLineDash([]);
+  }
+  c.restore();
+}
+
+function drawMeasureOverlay(c, V, s, b) {
+  if (!s || !b || b[2] <= b[0]) return;
+  const sw = span(s), [lx, ty] = V(s.x + b[0], s.y + b[1]), [rx, by] = V(s.x + b[2], s.y + b[3]);
+  const mx = (lx + rx) / 2, my = (ty + by) / 2;
+  const [sx0, sy0] = V(s.x, s.y), [sx1, sy1] = V(s.x + sw, s.y + TH);
+  const tag = (text, x, y) => {
+    c.font = '600 10.5px "JetBrains Mono", monospace';
+    const w = c.measureText(text).width + 10;
+    c.fillStyle = '#ff3878';
+    c.beginPath();
+    c.roundRect(x - w / 2, y - 9, w, 17, 4), c.fill();
+    c.fillStyle = '#fff', c.textAlign = 'center', c.textBaseline = 'middle';
+    c.fillText(text, x, y);
+  };
+  c.save();
+  c.strokeStyle = '#ff3878', c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(mx, sy0), c.lineTo(mx, ty);
+  c.moveTo(mx, by), c.lineTo(mx, sy1);
+  c.moveTo(sx0, my), c.lineTo(lx, my);
+  c.moveTo(rx, my), c.lineTo(sx1, my);
+  c.stroke();
+  if (b[1] > 4) tag(Math.round(b[1]) + '', mx, (sy0 + ty) / 2);
+  if (TH - b[3] > 4) tag(Math.round(TH - b[3]) + '', mx, (by + sy1) / 2);
+  if (b[0] > 4) tag(Math.round(b[0]) + '', (sx0 + lx) / 2, my);
+  if (sw - b[2] > 4) tag(Math.round(sw - b[2]) + '', (rx + sx1) / 2, my);
+  tag(`${Math.round(b[2] - b[0])} × ${Math.round(b[3] - b[1])}`, mx, by + 16);
+  c.restore();
+}
+
+function drawSketchOverlay(c, V, d, pen, shapeSub) {
+  c.save();
+  if (d && d.kind === 'drawShape') {
+    const s = screenById(d.sid);
+    if (s) {
+      const [x0, y0] = V(s.x + Math.min(d.x0, d.x1), s.y + Math.min(d.y0, d.y1));
+      const [x1, y1] = V(s.x + Math.max(d.x0, d.x1), s.y + Math.max(d.y0, d.y1));
+      c.strokeStyle = '#0d99ff', c.fillStyle = 'rgba(13,153,255,0.14)', c.lineWidth = 1.5;
+      if (shapeSub === 'circle' || shapeSub === 'ring') {
+        const rr = Math.max(x1 - x0, y1 - y0) / 2;
+        c.beginPath(), c.arc((x0 + x1) / 2, (y0 + y1) / 2, rr, 0, Math.PI * 2), c.fill(), c.stroke();
+      } else {
+        c.fillRect(x0, y0, x1 - x0, y1 - y0), c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      const w = Math.abs(Math.round(d.x1 - d.x0)), h = Math.abs(Math.round(d.y1 - d.y0));
+      c.fillStyle = '#0d99ff';
+      c.beginPath(), c.roundRect((x0 + x1) / 2 - 28, y1 + 8, 56, 18, 4), c.fill();
+      c.fillStyle = '#fff', c.font = '600 10.5px "JetBrains Mono", monospace', c.textAlign = 'center', c.textBaseline = 'middle';
+      c.fillText(`${w}×${h}`, (x0 + x1) / 2, y1 + 17);
+    }
+  }
+  const pts = d && d.kind === 'drawPencil' ? d.pts : pen ? [...pen.pts, pen.cur] : null;
+  const sid = d && d.kind === 'drawPencil' ? d.sid : pen ? pen.sid : null;
+  if (pts && pts.length && sid) {
+    const s = screenById(sid);
+    if (s) {
+      c.strokeStyle = '#0d99ff', c.lineWidth = 2, c.lineCap = c.lineJoin = 'round';
+      c.beginPath();
+      pts.forEach(([x, y], i) => (i ? c.lineTo(...V(s.x + x, s.y + y)) : c.moveTo(...V(s.x + x, s.y + y))));
+      c.stroke();
+      if (pen) {
+        for (const [x, y] of pen.pts) {
+          const [vx, vy] = V(s.x + x, s.y + y);
+          c.fillStyle = '#fff', c.beginPath(), c.arc(vx, vy, 3.5, 0, Math.PI * 2), c.fill(), c.stroke();
+        }
       }
     }
   }
+  c.restore();
+}
+
+function drawNotesOverlay(c, V, shown) {
+  c.save();
+  let idx = 1;
+  for (const s of shown) {
+    for (const n of s.notes || []) {
+      const [px, py] = V(s.x + n.x, s.y + n.y);
+      c.fillStyle = '#0d99ff', c.strokeStyle = '#fff', c.lineWidth = 2;
+      c.beginPath();
+      c.arc(px, py, 10, 0, Math.PI * 2), c.fill(), c.stroke();
+      c.fillStyle = '#fff', c.font = '700 10.5px "Google Sans Flex", system-ui, sans-serif';
+      c.textAlign = 'center', c.textBaseline = 'middle', c.fillText(String(idx++), px, py + 0.5);
+    }
+  }
+  c.restore();
+}
+
+function simplifyPoints(pts, maxPts) {
+  if (pts.length <= maxPts) return pts;
+  const out = [pts[0]];
+  const step = (pts.length - 1) / (maxPts - 1);
+  for (let i = 1; i < maxPts - 1; i++) out.push(pts[Math.round(i * step)]);
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function encodePathPoints(pts, cx, cy, maxChars) {
+  const parts = pts.map(([x, y]) => `${Math.round(x - cx)},${Math.round(y - cy)}`);
+  while (parts.join(';').length > maxChars && parts.length > 2) parts.pop();
+  return parts.join(';');
 }
 
 // A layer with a size: a font size or a scale (the dots have neither)

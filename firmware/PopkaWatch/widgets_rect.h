@@ -9,8 +9,42 @@
 //   Dot clock   (T3) — lit dots only, 5 x 7, and each dot fades as a digit changes.
 // Included from widgets.h when HALO_ROUND is not defined.
 
-#ifdef HALO_COMPACT  // a small rectangle (320 × 480 either way up): the same widgets by its own width and height
+#ifdef HALO_COMPACT  // a small rectangle (320 × 480 either way up, or 240 × 280 on lcd169): scaled by width and height
 #define WR_WIDE (HALO_W >= HALO_H)
+#ifdef HALO_BOARD_LCD169
+#define WR_WEEK_X0 18.0f
+#define WR_WEEK_STEP ((HALO_W - 2 * WR_WEEK_X0) / 6)
+#define WR_WEEK_LET_Y (HALO_H - 64.0f)
+#define WR_WEEK_NUM_Y (HALO_H - 38.0f)
+#define WR_WEEK_CAP_Y (HALO_H - 46.0f)
+#define WR_WEEK_CAP_W 30.0f
+#define WR_WEEK_CAP_H 58.0f
+#define WR_WEEK_CAP_R 12.0f
+#define WR_INFO_Y (HALO_H * 0.78f)
+#define WR_FC_N 5
+#define WR_FC_X0 26.0f
+#define WR_FC_STEP ((HALO_W - 2 * WR_FC_X0) / 4)
+#define WR_FC_BOX_X (WR_FC_X0 - 8)
+#define WR_FC_BOX_Y (HALO_H * 0.58f)
+#define WR_FC_BOX_W ((int)(HALO_W - 2 * WR_FC_BOX_X))
+#define WR_FC_BOX_H 52
+#define WR_FC_TOP 12.0f
+#define WR_FC_BOTTOM 40.0f
+#define WR_FC_RANGE 3.0f
+#define WR_FC_HOUR_Y (WR_FC_BOX_Y + 66)
+#define WR_FC_ICON_DX -13.0f
+#define WR_FC_ICON_DY -17.0f
+#define WR_FC_DEG_DX 1.0f
+#define WR_FC_DEG_DY -16.0f
+#define WR_FC_DOT_R 4.0f
+#define WR_FC_LINE 1.5f
+#define WR_FRAME_CY CY
+#define WR_FRAME_W 200.0f
+#define WR_DOT_CY CY
+#define WR_FRAME_TEXT 18.0f
+#define WR_FRAME_LINE 2.0f
+#define WR_FRAME_GAP 92.0f
+#else
 #define WR_WEEK_X0 (WR_WIDE ? 42.0f : 26.0f)
 #define WR_WEEK_STEP ((HALO_W - 2 * WR_WEEK_X0) / 6)
 #define WR_WEEK_LET_Y (HALO_H - 82.0f)
@@ -49,6 +83,7 @@
 #define WR_FRAME_TEXT 21.0f
 #define WR_FRAME_LINE 2.0f
 #define WR_FRAME_GAP 120.0f
+#endif
 #elif defined(HALO_P4_TALL)  // the 7″ board held tall (600 × 1024): the 7″ sizes, the rows along the bottom under the clock
 #define WR_WEEK_X0 48.0f
 #define WR_WEEK_STEP ((HALO_W - 2 * WR_WEEK_X0) / 6)
@@ -156,10 +191,14 @@ static void wq_edge(const FaceLayer &L, FaceRun &R, float a, const HaloView &v) 
   } else {
     f = fminf(1, wg_steps() / (L.p > 0 ? L.p : 10000));
   }
+#if defined(HALO_WATCH)
   const float w = 6 * L.k;
-#ifdef HALO_WATCH
   const float rad = L.kind == FL_BATRING ? L.p : L.p2, in = fminf(56, fmaxf(3, 229 - (rad > 0 ? rad : 224))), rr = WQ_GLASS - in;
+#elif defined(HALO_BOARD_LCD169)
+  const float w = 4.5f * L.k;
+  const float rad = L.kind == FL_BATRING ? L.p : L.p2, in = fminf(24, fmaxf(4, (229 - (rad > 0 ? rad : 224)) * 0.72f)), rr = fmaxf(6, 22 - in);
 #else
+  const float w = 6 * L.k;
   const float in = WQ_IN, rr = WQ_R;
 #endif
   float total = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, cx = 0, cy = 0, a0 = 0;

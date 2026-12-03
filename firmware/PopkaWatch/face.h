@@ -102,7 +102,12 @@ enum : uint8_t {
   // line, a barometer, what to wear, a buddy, pixel weather, the next five days
   FL_WXDIGITS, FL_WXCURVE, FL_WXBARO, FL_WXWEAR, FL_WXBUDDY, FL_WXPIXEL, FL_WXWEEK,
   FL_POMODORO,  // Pomodoro: focus intervals and breaks, a screen of its own (settings.h, pomodoro.h)
-  FL_AGENT      // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_AGENT,     // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_STATUS,    // top status pill: Wi-Fi, charging bolt, live battery % (premium.h)
+  FL_BTN,       // interactive Material 3 pill button: links or hardware chime/AOD/lock/sleep (premium.h)
+  FL_GAUGE,     // radial 270-degree telemetry arc gauge: battery, steps, CPU, RAM, temp (premium.h)
+  FL_TEXT,      // freeform multi-font custom text block on any page (premium.h)
+  FL_SHAPE      // geometric shapes, dividers, stars and vector paths (premium.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -206,6 +211,7 @@ struct FaceRun {
 #endif
   struct DvRun *dv;        // About's card and screens, Power: their items, chart, words (device.h)
   struct RdPart *rd;       // a part of the Radio's main screen: its items, what it draws itself (radio.h; in PSRAM)
+  struct PrRun *pr;        // premium components (premium.h: FL_STATUS, FL_BTN, FL_GAUGE)
 #if HAS_SCLOCK
   struct ScRun *sc;        // a clock of sclock.h: its other rolls, items, what it draws itself
 #endif
@@ -304,10 +310,14 @@ static int nav_scr[NAV_LEVELS] = {MAIN_SCREEN, -1, -1, -1, -1};  // the screen o
 #ifdef HALO_ROUND
 // HaloWatch's place of each kind: the date and the clock are centered on the screen by their middle (the clock — by
 // its colon), the pill — by its center
-static float face_base_x(const FaceLayer &) {
+static float face_base_x(const FaceLayer &L) {
+  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CX;
   return CX;
 }
 static float face_base_y(const FaceLayer &L) {
+  if (L.kind == FL_STATUS) return 54.0f;
+  if (L.kind == FL_BTN) return 352.0f;
+  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CY;
   return L.kind == FL_DATE ? FACE_DATE_Y : L.kind == FL_CLOCK ? FACE_TIME_Y : PILL_Y;  // (steps — where the pill is)
 }
 #else
@@ -337,9 +347,13 @@ static float face_base_y(const FaceLayer &L) {
 #define RH_CLOCK_Y 282.0f
 #endif
 static float face_base_x(const FaceLayer &L) {
+  if (L.kind == FL_STATUS || L.kind == FL_BTN || L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CX;
   return L.kind == FL_DATE ? RH_MARGIN : L.kind == FL_WEATHER ? W - RH_MARGIN : CX;
 }
 static float face_base_y(const FaceLayer &L) {
+  if (L.kind == FL_STATUS) return HALO_H <= 320 ? 18.0f : 28.0f;
+  if (L.kind == FL_BTN) return HALO_H * 0.78f;
+  if (L.kind == FL_GAUGE || L.kind == FL_TEXT || L.kind == FL_SHAPE) return CY;
   return L.kind == FL_CLOCK ? RH_CLOCK_Y : RH_LINE_Y;
 }
 #endif
@@ -412,6 +426,9 @@ static bool face_over_others(const FaceScreen &S, int i);  // (below: does a lay
 #endif
 #include "stars.h"     // the starry background
 #include "pixelart.h"  // pixel art
+static bool face_over_others(const FaceScreen &S, int i);
+static void pmx_open_face(int scr, uint8_t fx, float x, float y, float w, float h);
+#include "premium.h"   // premium status bar, tactile button, telemetry gauge
 #if HAS_SHADE  // (shade_rect.h or shade_round.h, at the end of this file)
 static int shade_index(const FaceScreen &S);
 static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v);
@@ -511,6 +528,7 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #if HAS_AGENT
   ag_layer_free(R);
 #endif
+  pmx_layer_free(R);
   // Afresh in its own place: no copy on the stack (it is ~4.8 KB; Live rebuilds a layer in the frame task — 6 KB)
   R.~FaceRun();
   new (&R) FaceRun();
@@ -545,6 +563,7 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #if HAS_STARS
   if (L.kind == FL_STARS) return stars_layer_build(S, i);
 #endif
+  if (fl_premium(L.kind)) return pmx_layer_build(S, i);
   if (!L.font) return;
 #if HAS_STEPS
   if (L.kind == FL_STEPS) {  // the number rolls inside the pill, as the temperature; the shoe by its middle
@@ -587,6 +606,7 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #if HAS_AGENT
   if (L.kind == FL_AGENT && (was.p2 != L.p2 || was.p3 != L.p3)) return true;  // (another look or mood: from its start)
 #endif
+  if (fl_premium(L.kind) && (was.p2 != L.p2 || was.p3 != L.p3)) return true;
   return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.spacing != L.spacing ||
          was.k != L.k || was.p != L.p || (L.kind == FL_CURVE && was.p3 != L.p3);
 }
@@ -598,6 +618,7 @@ static void face_build() {
   halo_spring_set(fc_icon_t, 1);
   settings_build();
   ss_build();
+  pmx_build();
 #if HAS_SHADE
   shade_layer_build();
 #endif
@@ -652,6 +673,7 @@ static void face_tick(float dt) {
 #if HAS_SCLOCK
   sc_tick(dt);
 #endif
+  pmx_tick(dt);
   halo_spring_run(fc_icon_t, K_ICON, dt);
   if (fc_icon_t.x == 1 && fc_icon_t.v == 0) fc_kind_old = -1;
 }
@@ -766,6 +788,10 @@ static void screen_layout(int s, const HaloView &v) {
       continue;
     }
 #endif
+    if (fl_premium(L.kind)) {
+      pmx_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
     if (fl_pixels(L.kind)) {
 #if HAS_PIXELS
       pixel_layout(S, i, L.hidden ? 0 : 1, v);
@@ -918,6 +944,8 @@ static void screen_draw(int s) {
     } else if (L.kind == FL_AGENT) {
       ag_draw(S, i);
 #endif
+    } else if (fl_premium(L.kind)) {
+      pmx_draw(S, i);
     } else if (fl_paged(L.kind)) {
       if (paged) continue;
       paged = true;
@@ -997,9 +1025,9 @@ static void screen_update(int s, float dt, int depth) {
 #if HAS_AGENT
   ag_tap(S);  // (an agent without a link: its next mood)
 #endif
+  pmx_tap(S, dt, true);
 }
 
-// The screen open right over the face (a layer of the face with a link)
 static void over_layout(const HaloView &v) {
   screen_layout(face_over, v);
 }
@@ -1013,6 +1041,10 @@ static void over_update(float dt) {
   screen_update(face_over, dt, -1);
 }
 static const HaloScreen OVER = {over_enter, over_update, over_layout, over_draw};
+static void pmx_open_face(int scr, uint8_t fx, float x, float y, float w, float h) {
+  face_over = scr;
+  halo_nav_face_open(OVER, fx, x, y, w, h);
+}
 
 // Where a layer is for a tap and for the transition: the pill — as HaloWatch has it (its center, its width now, its
 // height); text — the box it was drawn in
@@ -1045,10 +1077,11 @@ static bool layer_rect(const FaceScreen &S, int i, float &x, float &y, float &w,
 
 // Only while the face is on screen and still: a layer with a link opens its screen over the face (the top one under the
 // finger); a tap anywhere else does nothing
-static void face_update(float) {
+static void face_update(float dt) {
+  const FaceScreen &S = face_scr[0];
+  if (pmx_tap(S, dt, true)) return;
   const HaloFinger &f = halo_finger;
   if (!f.tap || f.owner) return;
-  const FaceScreen &S = face_scr[0];
   for (int i = S.n - 1; i >= 0; i--) {
     const FaceLayer &L = S.layers[i];
     float x, y, w, h;

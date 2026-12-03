@@ -12,6 +12,8 @@
 #ifndef POPKA_BOARD
 #if defined(HALO_BOARD_WT32SC01P)
 #define POPKA_BOARD "wt32sc01p"
+#elif defined(HALO_BOARD_LCD169)
+#define POPKA_BOARD "lcd169"
 #elif defined(HALO_BOARD_LCD4B)
 #define POPKA_BOARD "lcd4b"
 #elif defined(HALO_BOARD_GUITION4848)

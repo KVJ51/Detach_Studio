@@ -280,6 +280,20 @@ static void display_draw() {
 #ifdef HALO_COMPACT  // a small rectangle: wide — the rows at the left, the setting at the right; tall — the rows side by
                      // side at the top, the setting under them
 #define DR_WIDE (HALO_W >= HALO_H)
+#ifdef HALO_BOARD_LCD169
+#define DR_ROW_X 10.0f
+#define DR_ROW_W ((HALO_W - 28.0f) / 2.0f)
+#define DR_ROW1_X (DR_ROW_X + DR_ROW_W + 8.0f)
+#define DR_ROW_H 46.0f
+#define DR_ROW0_Y 48.0f
+#define DR_ROW1_Y DR_ROW0_Y
+#define DR_X 10.0f
+#define DR_BAR_W (HALO_W - 20.0f)
+#define DR_BAR_H 48.0f
+#define DR_LABEL_Y 124.0f
+#define DR_BAR_Y 182.0f
+#define DR_HINT_Y 236.0f
+#else
 #define DR_ROW_X 12.0f
 #define DR_ROW_W (DR_WIDE ? 164.0f : (HALO_W - 34) / 2.0f)
 #define DR_ROW1_X (DR_WIDE ? DR_ROW_X : DR_ROW_X + DR_ROW_W + 10)
@@ -292,6 +306,7 @@ static void display_draw() {
 #define DR_LABEL_Y (DR_WIDE ? 88.0f : 166.0f)
 #define DR_BAR_Y (DR_LABEL_Y + 78)
 #define DR_HINT_Y (DR_BAR_Y + 66)
+#endif
 #elif defined(HALO_P4_TALL)  // the 7″ board held tall (rect-tall.html 5A): the two rows side by side at the top, Brightness,
                              // its percent and the bar the whole width under them
 #define DR_ROW_X 32.0f
@@ -379,9 +394,15 @@ static void display_layout(const HaloView &v) {
     b.kind = HI_RRECT, b.x = rx + DR_ROW_W / 2, b.y = cy, b.w = DR_ROW_W, b.h = DR_ROW_H, b.r = RG_RADIUS + (i ? (RG_RADIUS_DOWN - RG_RADIUS) * p : 0), b.scale = 1;
     b.color = i ? DR_CARD : 0x254552, b.alpha = a, b.on_black = true, b.on = nullptr;
     halo_view_commit(b, v);
+#ifdef HALO_BOARD_LCD169
+    gl_text_mid(dr_row_ic[i], gl_r_ic36, i ? DR_ICON_CHIP : DR_ICON_SUN, dr_mid_ic, rx + 20, cy, 0.85f, i ? 0xC9CDD2 : DR_FILL, a, &b);
+    halo_view_commit(dr_row_ic[i], v);
+    dr_text(dr_row_t[i], gl_r_t32, i ? "About" : "Display", dr_mid_row, 0, rx + 36, cy, GL_TEXT, v, &b, a);
+#else
     gl_text_mid(dr_row_ic[i], gl_r_ic36, i ? DR_ICON_CHIP : DR_ICON_SUN, dr_mid_ic, rx + RK(48), cy, 1, i ? 0xC9CDD2 : DR_FILL, a, &b);
     halo_view_commit(dr_row_ic[i], v);
     dr_text(dr_row_t[i], gl_r_t32, i ? "About" : "Display", dr_mid_row, 0, rx + RK(92), cy, GL_TEXT, v, &b, a);
+#endif
   }
   dr_text(dr_label, gl_r_t44, "Brightness", dr_mid_label, 0, DR_X, DR_LABEL_Y, GL_TEXT, v, &halo_black);
   snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(halo_clamp01(dp_shown / DP_STEPS) * 100));
@@ -397,6 +418,9 @@ static void display_layout(const HaloView &v) {
   halo_view_commit(dr_sun, v);
   const char *hint = dp_hint_text();
   dr_text(dr_hint, gl_t24, hint, dr_mid_hint, 0, DR_X, DR_HINT_Y, GL_DIM, v, &halo_black, *hint ? 1 : 0);
+#ifdef HALO_BOARD_LCD169
+  if (*hint) dr_hint.scale = 0.72f, halo_view_commit(dr_hint, v);
+#endif
 }
 
 static void display_draw() {

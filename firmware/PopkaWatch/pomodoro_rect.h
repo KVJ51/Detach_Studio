@@ -117,6 +117,28 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMS_TWO 1
 #define PMS_BS 50.0f
 #define PMS_SP 58.0f
+#elif defined(HALO_BOARD_LCD169)  // 1.69" LCD, 240 x 280
+#define PMR_FW 6.0f
+#define PMR_INS 6.0f
+#define PMR_RAD 16.0f
+#define PMR_ICON_Y 46.0f
+#define PMR_TIME_Y 108.0f
+#define PMR_TICK_Y 156.0f
+#define PMR_TICK_H 10.0f
+#define PMR_TICK_GAP 8.0f
+#define PMR_NAME_Y 176.0f
+#define PMR_BTN_Y 228.0f
+#define PMR_PILL_W 92.0f
+#define PMR_PILL_H 44.0f
+#define PMR_BR 22.0f
+#define PMR_GR 18.0f
+#define PMS_PAD 10.0f
+#define PMS_HY 22.0f
+#define PMS_TOP 44.0f
+#define PMS_RH 37.0f
+#define PMS_TWO 0
+#define PMS_BS 28.0f
+#define PMS_SP 34.0f
 #elif defined(HALO_COMPACT)  // the WT32 held tall, 320 x 480
 #define PMR_FW 9.0f
 #define PMR_INS 9.5f
@@ -185,13 +207,13 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #else
 #define PMR_IN 8.0f
 #define PMS_GAP 12.0f
-#define PMS_ROW_R 12.0f
-#define PMS_TX 10.0f
-#define PMS_STEP_R 6.0f
-#define PMS_VAL_DY -7.0f
-#define PMS_UNIT_DY 15.0f
-#define PMS_SW_W 50.0f
-#define PMS_SW_H 28.0f
+#define PMS_ROW_R (HALO_H <= 320 ? 9.0f : 12.0f)
+#define PMS_TX (HALO_H <= 320 ? 8.0f : 10.0f)
+#define PMS_STEP_R (HALO_H <= 320 ? 4.0f : 6.0f)
+#define PMS_VAL_DY (HALO_H <= 320 ? -4.0f : -7.0f)
+#define PMS_UNIT_DY (HALO_H <= 320 ? 10.0f : 15.0f)
+#define PMS_SW_W (HALO_H <= 320 ? 42.0f : 50.0f)
+#define PMS_SW_H (HALO_H <= 320 ? 22.0f : 28.0f)
 #define PMR_SPACING 2
 #endif
 #define PMR_CX (HALO_W / 2.0f)

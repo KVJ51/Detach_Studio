@@ -296,8 +296,32 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
 
 extern const HaloFont gl_r_n110, gl_r_n36, gl_r_t32, gl_r_ic36, gl_r_title;
 
-#ifdef HALO_COMPACT  // a small rectangle: wide — the list at the right; tall — the list under the card. No microphones
-                     // here: three rows
+#ifdef HALO_BOARD_LCD169  // 240 × 280: big card + 3 single-line metric rows under it
+#define DA_WIDE 0
+#define DA_CARD_X 10.0f
+#define DA_CARD_Y 44.0f
+#define DA_CARD_W (HALO_W - 20.0f)
+#define DA_CARD_H 114.0f
+#define DA_ROW_X 10.0f
+#define DA_ROW_Y0 (DA_CARD_Y + DA_CARD_H + 6.0f)
+#define DA_ROW_W (HALO_W - 20.0f)
+#define DA_ROW_H 34.0f
+#define DA_ROW_STEP 38.0f
+#define DA_CH_W 188
+#define DA_CH_H 36
+#define DA_CH_Y 70.0f
+#define DA_LAB_X 104.0f
+#define DA_ROW_NAME_Y 17.0f
+#define DA_ROW_VAL_Y 17.0f
+#define DA_ROW_IN 38.0f
+#define DA_ROW_VAL_R 12.0f
+#define DA_FONT_LAB gl_c_t14
+#define DA_CHIP "ESP32-S3 chip"
+#define DA_CARD 0x2D3236
+#define DA_ROWS 3
+extern const HaloFont gl_c_t14;
+#elif defined(HALO_COMPACT)  // a small rectangle: wide — the list at the right; tall — the list under the card. No microphones
+                             // here: three rows
 #define DA_WIDE (HALO_W >= HALO_H)
 #define DA_CARD_X 12.0f
 #define DA_CARD_Y 58.0f
@@ -465,12 +489,21 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
   text(gl_r_title, "About", da_mid_title, 0, RG_PAD, RG_TITLE_Y, DV_TEXT, &halo_black);
   // The big card
   HaloItem &card = bar(DA_CARD_X + DA_CARD_W / 2, DA_CARD_Y + DA_CARD_H / 2, DA_CARD_W, DA_CARD_H, RG_RADIUS, DA_CARD, true);
+#ifdef HALO_BOARD_LCD169
+  text(gl_r_t32, DA_NAME[da_sel], da_mid_t32, 0, DA_CARD_X + 14, DA_CARD_Y + 18, DV_TEXT, &card);
+  text(gl_r_n110, d.big, da_mid_big, 0, DA_CARD_X + 14, DA_CARD_Y + 46, DV_TEXT, &card, 0.55f);
+  const float bw = halo_text_width(gl_r_n110, d.big) * 0.55f, lx = DA_CARD_X + fmaxf(DA_LAB_X, 14 + bw + 14);
+  text(DA_FONT_LAB, d.lab_s[0], da_mid_t24, 0, lx, DA_CARD_Y + 40, DV_DIM, &card);
+  text(DA_FONT_LAB, d.lab_s[1], da_mid_t24, 0, lx, DA_CARD_Y + 56, DV_DIM, &card);
+  const float cx0 = DA_CARD_X + 16, cy0 = DA_CARD_Y + DA_CH_Y, cw = DA_CH_W, ch = DA_CH_H;
+#else
   text(gl_r_t32, DA_NAME[da_sel], da_mid_t32, 0, DA_CARD_X + RK(30), DA_CARD_Y + RK(44), DV_TEXT, &card);
   text(gl_r_n110, d.big, da_mid_big, 0, DA_CARD_X + RK(30), DA_CARD_Y + RK(130), DV_TEXT, &card);
   const float bw = halo_text_width(gl_r_n110, d.big), lx = DA_CARD_X + fmaxf(DA_LAB_X, RK(30) + bw + RK(36));
   text(DA_FONT_LAB, d.lab_s[0], da_mid_t24, 0, lx, DA_CARD_Y + RK(108), DV_DIM, &card);
   text(DA_FONT_LAB, d.lab_s[1], da_mid_t24, 0, lx, DA_CARD_Y + RK(148), DV_DIM, &card);
   const float cx0 = DA_CARD_X + RK(30), cy0 = DA_CARD_Y + DA_CH_Y, cw = DA_CH_W, ch = DA_CH_H;
+#endif
   if (what == DV_SND) {  // the spectrum: a bar a band, its peak a dot above
     const float pitch = cw / DV_NB;
     for (int j = 0; j < DV_NB; j++) {

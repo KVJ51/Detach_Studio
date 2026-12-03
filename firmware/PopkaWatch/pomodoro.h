@@ -30,7 +30,7 @@
 #endif
 // A board without a speaker (its port's HALO_NO_SPEAKER: the WT32-SC01 Plus): no sound, no Sound setting — the
 // screen's flash is the alert there (pomodoro_rect.h)
-#ifdef HALO_NO_SPEAKER
+#if defined(HALO_NO_SPEAKER) && !defined(HALO_BUZZER)
 #define PM_SPEAKER 0
 #else
 #define PM_SPEAKER 1
@@ -152,7 +152,7 @@ static uint32_t pm_wake_ms() {  // power.h: wake the board then (0 — no need)
 // 150 ms of silence first (sent as samples: the speaker's amplifier comes on with them and is awake for the first
 // beep), then three beeps of 130 ms, 170 ms apart; lower when a break begins, higher when focus does. Soft 6 ms edges
 // (no clicks), a sine with a little of its third harmonic (louder on a small speaker)
-#if !defined(__EMSCRIPTEN__) && PM_SPEAKER
+#if !defined(__EMSCRIPTEN__) && PM_SPEAKER && !defined(HALO_NO_SPEAKER)
 #define PM_BEEPS 3
 static int pm_tone_n, pm_tone_i;   // samples of the whole alert, done
 static float pm_tone_ph;
@@ -174,6 +174,17 @@ static int pm_ding_fill(int16_t *out, int n) {
   return k;
 }
 static bool pm_dinging() { return pm_ding_want || pm_tone_i < pm_tone_n; }
+#elif defined(HALO_BUZZER) || defined(__EMSCRIPTEN__)
+static uint8_t pm_buzz_left;
+static uint32_t pm_buzz_next_ms;
+static uint16_t pm_buzz_hz;
+static void pm_buzz_start(uint16_t hz) { pm_buzz_hz = hz, pm_buzz_left = 3, pm_buzz_next_ms = halo_ms(); }
+static void pm_buzz_tick() {
+  if (!pm_buzz_left || (int32_t)(halo_ms() - pm_buzz_next_ms) < 0) return;
+  halo_buzz(pm_buzz_hz, 120);
+  pm_buzz_left--, pm_buzz_next_ms = halo_ms() + 260;
+}
+static bool pm_dinging() { return pm_ding_want || pm_buzz_left > 0; }
 #else
 static bool pm_dinging() { return false; }
 #endif
@@ -427,7 +438,7 @@ static void pomodoro_build() {
   halo_spring_set(pm_page_in, 1);
   for (int m = 0; m < 3; m++) halo_spring_set(pm_modem[m], m == pm_mode);
   halo_spring_set(pm_sw[0], pm_sound), halo_spring_set(pm_sw[1], pm_auto);
-#if !defined(__EMSCRIPTEN__) && PM_SPEAKER
+#if !defined(__EMSCRIPTEN__) && PM_SPEAKER && !defined(HALO_NO_SPEAKER)
   snd_alert = pm_ding_fill;
 #endif
   halo_command("pomo", [](const char *a) {
@@ -443,11 +454,15 @@ static void pomodoro_build() {
 static void pomodoro_tick(float dt) {
   const HaloFinger &f = halo_finger;
   if (pm_due()) {
-#if !defined(__EMSCRIPTEN__) && PM_SPEAKER
+#if !defined(__EMSCRIPTEN__) && PM_SPEAKER && !defined(HALO_NO_SPEAKER)
     if (pm_sound) snd_begin(22050);  // (the speaker, once: sound.h)
 #endif
     pm_ring_out();
   }
+#if defined(HALO_BUZZER) || defined(__EMSCRIPTEN__)
+  if (pm_ding_want) pm_ding_want = false, pm_buzz_start(pm_ding_kind ? 1319 : 880);
+  pm_buzz_tick();
+#endif
   if (pm_page != PG_MAIN && halo_ms() - pm_seen > 1000) pm_page = PG_MAIN;  // the screen gone: back to the timer
   pm_runm.target = pm_running;
   halo_spring_run(pm_runm, K_PM, dt), halo_spring_run(pm_page_in, K_PM, dt);

@@ -394,16 +394,18 @@ static void sh_full(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool l
 #ifdef HALO_COMPACT
   {  // a small rectangle, either way up: the clock and the date, the weather at the right; brightness across the screen;
      // the switches two in a row (no speaker yet: no volume, no Mute); the gear at the top right opens Settings
-    const float M = 14, ty = -(1 - p) * 40, a = sh_seg(p, 0.08f, 0.6f), w2 = (HALO_W - 2 * M - 10) / 2;
+    const bool tiny = HALO_H <= 320;
+    const float M = tiny ? 10 : 14, ty = -(1 - p) * 40, a = sh_seg(p, 0.08f, 0.6f), g = tiny ? 8 : 10, w2 = (HALO_W - 2 * M - g) / 2;
     sh_group(0, ty, 1, 0, 0, a);
-    sh_text(gl_sh_n64, sh_mid_n64, fc_time, M, 36, SH_TEXT);
-    sh_text(gl_sh_t22, sh_mid_t22, HALO_W >= HALO_H ? sh_date_l : sh_date_s, M + 2, 72, SH_DATE);
+    sh_text(gl_sh_n64, sh_mid_n64, fc_time, M, tiny ? 28 : 36, SH_TEXT);
+    sh_text(gl_sh_t22, sh_mid_t22, HALO_W >= HALO_H ? sh_date_l : sh_date_s, M + 2, tiny ? 58 : 72, SH_DATE);
     const bool gear = sh_app_screen(SI_DISPLAY) >= 0;  // (Settings in this project: its button at the top right)
-    sh_status(HALO_W - M - (gear ? 50 : 0), 36);
-    if (gear) sh_tile(SI_GEAR, 3, HALO_W - M - 40, 16, 40, 40, acc, on_acc, live);
-    sh_slider_put(SL_BRIGHT, M, 96, HALO_W - 2 * M, 44, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
+    sh_status(HALO_W - M - (gear ? (tiny ? 38 : 50) : 0), tiny ? 28 : 36);
+    if (gear) sh_tile(SI_GEAR, 3, HALO_W - M - (tiny ? 32 : 40), tiny ? 12 : 16, tiny ? 32 : 40, tiny ? 32 : 40, acc, on_acc, live);
+    sh_slider_put(SL_BRIGHT, M, tiny ? 78 : 96, HALO_W - 2 * M, tiny ? 38 : 44, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
     static const uint8_t SW[4] = {SI_WIFI, SI_AOD, SI_LOCK, SI_OFF};
-    for (int i = 0; i < 4; i++) sh_tile(SW[i], 1, M + (i % 2) * (w2 + 10), 156 + (i / 2) * 66, w2, 58, acc, on_acc, live);
+    const float ty0 = tiny ? 132 : 156, tr = tiny ? 62 : 66, th = tiny ? 54 : 58;
+    for (int i = 0; i < 4; i++) sh_tile(SW[i], 1, M + (i % 2) * (w2 + g), ty0 + (i / 2) * tr, w2, th, acc, on_acc, live);
     sh_rrect(CX - 18, HALO_H - 10, 36, 4, 2, 0x5D6067);
     sh_card[0] = 0, sh_card[1] = 0, sh_card[2] = HALO_W, sh_card[3] = HALO_H;
     (void)all;

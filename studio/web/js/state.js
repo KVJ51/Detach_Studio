@@ -112,6 +112,11 @@ export const KINDS = {
   // dot orb, round on every board (a rectangle: a circle in the middle); a mood of its look (AGENT_MOODS) or all in turn;
   // on the board a tap shows the next mood, the command "agent <mood>" sets it
   agent: { group: 'agent', name: 'Agent', sub: 'A voice agent\'s moods: a dot face or a dot orb', look: 'face', mood: 'happy', scale: 1, color: '#FFA630' },
+  status: { group: 'face', name: 'Status bar', sub: 'Compact pill with Wi-Fi status, charging bolt and battery level', look: 'pill', scale: 1, span: 0, size: 13, weight: 660, width: 100, color: '#1A1D24', color2: '#F2F4F8', color3: '#6DD58C' },
+  btn: { group: 'face', name: 'Action button', sub: 'Tactile pill button: opens a screen, chimes the buzzer, or toggles sleep/AOD', what: 'link', look: 'filled', text: 'Action', icon: 'bolt', scale: 1, span: 0, size: 15, weight: 650, width: 104, spacing: 0, color: '#254552', color2: '#A8C7FA', color3: '#8AD6F0' },
+  gauge: { group: 'face', name: 'Arc gauge', sub: '270° telemetry dial for battery, steps, CPU load, RAM or temperature', what: 'bat', text: '', scale: 1, size: 22, weight: 660, width: 100, size2: 10, goal: 10000, color: '#6DD58C', color2: '#252930', color3: '#FFF8EE' },
+  text: { group: 'face', name: 'Text', sub: 'Custom text in 5 fonts, colors and optional background pill — for any page', look: 'sans', format: 'center', text: 'Hello', pill: false, size: 22, weight: 620, width: 100, spacing: 0, color: '#FFF8EE', color2: '#20242C' },
+  shape: { group: 'face', name: 'Shape', sub: 'Rectangle, pill, circle, ring, divider line, star or vector Pen path', look: 'rect', scale: 1, span: 100, span2: 56, spacing: 14, pill: false, text: '', color: '#4C8DFF', color2: '#1D2432' },
 };
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
@@ -152,7 +157,40 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, status: 64, btn: 65, gauge: 66, text: 67, shape: 68 };
+export const TEXT_FONTS = [['sans', 'Google Sans'], ['serif', 'Instrument Serif'], ['italic', 'Serif Italic'], ['mono', 'JetBrains Mono'], ['round', 'Nunito Rounded']];
+export const SHAPE_LOOKS = [['rect', 'Rectangle'], ['pill', 'Pill'], ['circle', 'Circle'], ['ring', 'Ring'], ['line', 'Line'], ['star', 'Star'], ['path', 'Vector path']];
+export const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
+export const STATUS_LOOKS = [['pill', 'Pill'], ['bare', 'Bare']];
+export const BTN_WHATS = [['link', 'Open screen'], ['chime', 'Buzzer chime'], ['aod', 'Toggle AOD'], ['lock', 'Lock screen'], ['sleep', 'Sleep screen']];
+export const BTN_LOOKS = [['filled', 'Filled'], ['tonal', 'Tonal outline']];
+export const GAUGE_WHATS = [['bat', 'Battery %'], ['steps', 'Steps'], ['cpu', 'CPU load %'], ['mem', 'RAM used %'], ['temp', 'Chip temp']];
+export const CUSTOM_FACES = {
+  cyberorb: [
+    ['stars', { own: true, count: 60, scale: 0.7, color: '#9CC2FF' }],
+    ['batring', { own: true, color: '#6DD58C', color2: '#1F242B' }],
+    ['status', { own: true, look: 'pill', color: '#141923', color2: '#F2F4F8', color3: '#6DD58C' }],
+    ['clock', { own: true, size: 54, dy: -66, color: '#FFF8EE' }],
+    ['agent', { own: true, look: 'orb', mood: 'think', scale: 0.44, color: '#B57EFF', dy: 20 }],
+    ['btn', { own: true, text: 'Chime', icon: 'bell', what: 'chime', look: 'tonal', color: '#2A1D3D', color2: '#E4C7FF', color3: '#B57EFF', size: 13, dy: 42 }],
+  ],
+  telemetry: [
+    ['batring', { own: true, color: '#6DD58C', color2: '#1E2228' }],
+    ['status', { own: true, look: 'pill', color: '#171B22', color2: '#F2F4F8', color3: '#6DD58C' }],
+    ['clock', { own: true, size: 54, dy: -74, color: '#FFF8EE' }],
+    ['date', { own: true, size: 13, dy: 76, color: '#9DA5B4' }],
+    ['gauge', { own: true, what: 'cpu', scale: 0.72, size: 17, size2: 9, color: '#8AD6F0', color2: '#232830', color3: '#FFF8EE', dx: -64, dy: 56 }],
+    ['gauge', { own: true, what: 'mem', scale: 0.72, size: 17, size2: 9, color: '#C9A7E8', color2: '#232830', color3: '#FFF8EE', dx: 0, dy: 56 }],
+    ['gauge', { own: true, what: 'temp', scale: 0.72, size: 17, size2: 9, color: '#FFAB91', color2: '#232830', color3: '#FFF8EE', dx: 64, dy: 56 }],
+  ],
+  minglass: [
+    ['batring', { own: true, color: '#A8C7FA', color2: '#1E232C' }],
+    ['status', { own: true, look: 'bare', color: '#141923', color2: '#C2CBE0', color3: '#A8C7FA' }],
+    ['sclock', { own: true, look: 'hairline', scale: 0.24, color: '#FFF8EE', color2: '#A8C7FA', dy: -22 }],
+    ['infoline', { own: true, format: 'icons', size: 13, color: '#C2CBE0', dy: 14 }],
+    ['btn', { own: true, text: 'Chime', icon: 'bolt', what: 'chime', look: 'filled', color: '#1E3144', color2: '#A8C7FA', size: 13, dy: 34 }],
+  ],
+};
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -246,7 +284,7 @@ export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'c
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
 export const LISTED = new Set(['title', 'card', 'devcard']);
-export const TAPS = new Set(['card', 'edge', 'devcard']);
+export const TAPS = new Set(['card', 'edge', 'devcard', 'btn', 'text', 'shape']);
 // The cards' icons: Font Awesome (studio.py: ICONS — the same list); the first five — HaloWatch's cards'
 export const ICONS = {
   chevron: 0xF054, bell: 0xF0F3, music: 0xF001, sun: 0xF185, gear: 0xF013, heart: 0xF004, moon: 0xF186, gauge: 0xF624,
@@ -619,6 +657,7 @@ export function newScreen(kind = 'empty', { card = true } = {}) {
   }
   const parts = ({ face: FACE_SCREEN, weather: WEATHER_SCREEN, gallery: GALLERY_SCREEN }[kind] || []).filter((t) => card || t !== 'card');
   for (const type of parts) s.layers.push(newLayer(type, null, s));
+  if (CUSTOM_FACES[kind]) for (const [type, look] of CUSTOM_FACES[kind]) s.layers.push(newLayer(type, look, s));
   if (kind === 'foursides') for (const [type, look] of FOUR_SIDES) s.layers.push(newLayer(type, look, s));
   return s;
 }
